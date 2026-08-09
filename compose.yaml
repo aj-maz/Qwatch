@@ -74,6 +74,37 @@ services:
     ports:
       - "6791:6791"
 
+  agent-api:
+    build:
+      context: .
+      dockerfile: agent-api/Dockerfile
+    restart: unless-stopped
+    environment:
+      CODEX_HOME: /codex-home
+      CONVEX_URL: http://convex-backend:3210
+      PORT: "4500"
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4500/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    ports:
+      - "4500:4500"
+    volumes:
+      - ./agent-api/src:/srv/src
+      - ./convex/_generated:/srv/convex/_generated:ro
+      - codex-home:/codex-home
+
   app:
     build:
       context: .
@@ -87,6 +118,8 @@ services:
     depends_on:
       convex-init:
         condition: service_completed_successfully
+      agent-api:
+        condition: service_healthy
     ports:
       - "5475:5475"
     volumes:
@@ -99,3 +132,4 @@ volumes:
   convex-data:
   convex-config:
   node-modules:
+  codex-home:

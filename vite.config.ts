@@ -16,5 +16,12 @@ export default defineConfig({
     watch: {
       usePolling: true,
     },
+    proxy: {
+      "/agent-api": {
+        target: "http://agent-api:4500",
+        changeOrigin: true,
+        rewrite: (requestPath) => requestPath.replace(/^\/agent-api/, ""),
+      },
+    },
   },
 });

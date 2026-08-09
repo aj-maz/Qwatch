@@ -2,14 +2,6 @@ import { v } from "convex/values";
 
 import { internalMutation, mutation, query } from "./_generated/server";
 
-const sillyReplies = [
-  "Fascinating. Unfortunately, I have the intelligence of a decorative spoon.",
-  "I asked the database. It said: ‘sounds like a you problem.’",
-  "Beep boop. Your message has been carefully ignored by zero artificial intelligences.",
-  "Great question. My professional opinion is: probably snacks.",
-  "I ran the numbers. They escaped.",
-];
-
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -20,20 +12,23 @@ export const list = query({
 export const send = mutation({
   args: {
     body: v.string(),
+    reply: v.string(),
   },
-  handler: async (ctx, { body }) => {
+  handler: async (ctx, { body, reply }) => {
     const trimmedBody = body.trim();
+    const trimmedReply = reply.trim();
     if (!trimmedBody) {
       throw new Error("Message cannot be empty");
     }
     if (trimmedBody.length > 2_000) {
       throw new Error("Message is too long");
     }
+    if (!trimmedReply) {
+      throw new Error("Reply cannot be empty");
+    }
 
     await ctx.db.insert("messages", { role: "user", body: trimmedBody });
-
-    const reply = sillyReplies[trimmedBody.length % sillyReplies.length];
-    await ctx.db.insert("messages", { role: "assistant", body: reply });
+    await ctx.db.insert("messages", { role: "assistant", body: trimmedReply });
   },
 });
 

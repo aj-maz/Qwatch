@@ -1,0 +1,20 @@
+FROM node:22-bookworm-slim
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends bubblewrap ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /srv
+
+COPY agent-api/package.json agent-api/package-lock.json ./
+RUN npm ci
+
+COPY agent-api/src ./src
+COPY convex/_generated ./convex/_generated
+
+RUN mkdir -p /workspace /codex-home
+
+ENV CODEX_HOME=/codex-home
+EXPOSE 4500
+
+CMD ["npm", "run", "dev"]

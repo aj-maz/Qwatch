@@ -1,6 +1,6 @@
 # Qwatch
 
-A Docker-first React chat starter using shadcn/ui conventions, a self-hosted Convex backend, and Postgres. There is intentionally no AI integration yet: every message receives a deterministic silly reply.
+A Docker-first React chat app using shadcn/ui conventions, a self-hosted Convex backend, Postgres, and a dedicated Codex Agent API. The local Agent API authenticates with your ChatGPT account through Codex's device authorization flow and keeps credentials outside the browser.
 
 ## Start
 
@@ -15,9 +15,14 @@ Open:
 - App: http://localhost:5475
 - Convex dashboard: http://localhost:6791
 - Convex API: http://localhost:33210
+- Agent API: http://localhost:4500
 - Postgres: `localhost:5433` (`convex` / `convex-local-only`)
 
 The first start downloads/builds the images and dependencies. After that, edits under `src/` hot-reload Vite and edits under `convex/` are pushed automatically by `convex dev`.
+
+On first visit the frontend only shows ChatGPT authentication. Select **Continue with ChatGPT**, copy the one-time code, and complete the sign-in in the page that opens. Codex credentials are stored in the private `codex-home` Docker volume; they are never returned to React or saved in Convex.
+
+This is intentionally a local, single-user development architecture. Do not expose the Agent API port publicly without adding application-level sessions, CSRF protection, per-user credential isolation, and TLS.
 
 The dashboard asks for an admin key. Print the automatically generated local key with:
 
