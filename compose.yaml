@@ -1,0 +1,101 @@
+name: qwatch
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: convex
+      POSTGRES_PASSWORD: convex-local-only
+      POSTGRES_DB: convex_self_hosted
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U convex -d convex_self_hosted"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  convex-backend:
+    image: ghcr.io/get-convex/convex-backend:latest
+    restart: unless-stopped
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    environment:
+      INSTANCE_NAME: convex-self-hosted
+      INSTANCE_SECRET: 7177617463682d6c6f63616c2d646576656c6f706d656e742d73656372657421
+      POSTGRES_URL: postgresql://convex:convex-local-only@postgres:5432
+      DO_NOT_REQUIRE_SSL: "1"
+      CONVEX_CLOUD_ORIGIN: http://localhost:33210
+      CONVEX_SITE_ORIGIN: http://localhost:33211
+      DISABLE_BEACON: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3210/version"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    ports:
+      - "33210:3210"
+      - "33211:3211"
+    volumes:
+      - convex-data:/convex/data
+
+  convex-init:
+    image: ghcr.io/get-convex/convex-backend:latest
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - umask 077; ./generate_admin_key.sh > /convex-config/admin-key
+    environment:
+      INSTANCE_NAME: convex-self-hosted
+      INSTANCE_SECRET: 7177617463682d6c6f63616c2d646576656c6f706d656e742d73656372657421
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+    volumes:
+      - convex-config:/convex-config
+    restart: "no"
+
+  convex-dashboard:
+    image: ghcr.io/get-convex/convex-dashboard:latest
+    restart: unless-stopped
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    environment:
+      NEXT_PUBLIC_DEPLOYMENT_URL: http://localhost:33210
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+    ports:
+      - "6791:6791"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      CONVEX_SELF_HOSTED_URL: http://convex-backend:3210
+      CONVEX_TMPDIR: /app/.convex-tmp
+      VITE_CONVEX_URL: http://localhost:33210
+      CHOKIDAR_USEPOLLING: "true"
+    depends_on:
+      convex-init:
+        condition: service_completed_successfully
+    ports:
+      - "5475:5475"
+    volumes:
+      - .:/app
+      - node-modules:/app/node_modules
+      - convex-config:/convex-config:ro
+
+volumes:
+  postgres-data:
+  convex-data:
+  convex-config:
+  node-modules:
