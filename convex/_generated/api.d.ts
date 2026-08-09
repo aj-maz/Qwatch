@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as daoRuns from "../daoRuns.js";
 import type * as messages from "../messages.js";
 
 import type {
@@ -17,6 +18,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  daoRuns: typeof daoRuns;
   messages: typeof messages;
 }>;
 

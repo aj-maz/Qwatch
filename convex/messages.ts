@@ -3,9 +3,13 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db.query("messages").order("asc").take(100);
+  args: { runId: v.optional(v.id("daoRuns")) },
+  handler: async (ctx, { runId }) => {
+    return await ctx.db
+      .query("messages")
+      .withIndex("by_run", (q) => q.eq("runId", runId))
+      .order("asc")
+      .take(100);
   },
 });
 
@@ -13,8 +17,9 @@ export const send = mutation({
   args: {
     body: v.string(),
     reply: v.string(),
+    runId: v.optional(v.id("daoRuns")),
   },
-  handler: async (ctx, { body, reply }) => {
+  handler: async (ctx, { body, reply, runId }) => {
     const trimmedBody = body.trim();
     const trimmedReply = reply.trim();
     if (!trimmedBody) {
@@ -27,8 +32,8 @@ export const send = mutation({
       throw new Error("Reply cannot be empty");
     }
 
-    await ctx.db.insert("messages", { role: "user", body: trimmedBody });
-    await ctx.db.insert("messages", { role: "assistant", body: trimmedReply });
+    await ctx.db.insert("messages", { role: "user", body: trimmedBody, runId });
+    await ctx.db.insert("messages", { role: "assistant", body: trimmedReply, runId });
   },
 });
 

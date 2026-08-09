@@ -10,7 +10,11 @@ fi
 
 export CONVEX_SELF_HOSTED_ADMIN_KEY
 CONVEX_SELF_HOSTED_ADMIN_KEY="$(tr -d '\r\n' < "$admin_key_file")"
+: "${DAO_SERVICE_TOKEN:?DAO_SERVICE_TOKEN is required}"
 mkdir -p "${CONVEX_TMPDIR:-/tmp}"
+
+echo "Configuring Convex service authentication..."
+npx convex env set DAO_SERVICE_TOKEN "$DAO_SERVICE_TOKEN"
 
 cleanup() {
   if [[ -n "${convex_pid:-}" ]]; then

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "convex/react";
+import type { Id } from "../convex/_generated/dataModel";
 import {
   Bot,
   Check,
@@ -15,6 +16,8 @@ import {
 
 import { api } from "../convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { BootstrapSidebar } from "@/components/bootstrap-sidebar";
+import { AssistantMessageContent } from "@/components/message-content";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +38,8 @@ type DeviceLogin = {
   verificationUrl: string;
   userCode: string;
 };
+
+const THREAD_STORAGE_PREFIX = "qwatch-codex-thread:v2:";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/agent-api${path}`, {
@@ -147,16 +152,21 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: (status: AuthStatus
 }
 
 function Chat({ account, onLogout }: { account: ChatGptAccount; onLogout: () => Promise<void> }) {
-  const messages = useQuery(api.messages.list);
+  const [selectedRunId, setSelectedRunId] = useState<Id<"daoRuns"> | null>(null);
+  const messages = useQuery(api.messages.list, { runId: selectedRunId ?? undefined });
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [threadId, setThreadId] = useState<string | null>(() => localStorage.getItem("qwatch-codex-thread"));
+  const [threadId, setThreadId] = useState<string | null>(() => localStorage.getItem(`${THREAD_STORAGE_PREFIX}general`));
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages?.length]);
+
+  useEffect(() => {
+    setThreadId(localStorage.getItem(`${THREAD_STORAGE_PREFIX}${selectedRunId ?? "general"}`));
+  }, [selectedRunId]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -169,10 +179,10 @@ function Chat({ account, onLogout }: { account: ChatGptAccount; onLogout: () => 
     try {
       const result = await apiRequest<{ reply: string; threadId: string }>("/chat", {
         method: "POST",
-        body: JSON.stringify({ message, threadId }),
+        body: JSON.stringify({ message, threadId, runId: selectedRunId }),
       });
       setThreadId(result.threadId);
-      localStorage.setItem("qwatch-codex-thread", result.threadId);
+      localStorage.setItem(`${THREAD_STORAGE_PREFIX}${selectedRunId ?? "general"}`, result.threadId);
     } catch (sendError) {
       setDraft(message);
       setError(sendError instanceof Error ? sendError.message : "Could not send message");
@@ -183,7 +193,9 @@ function Chat({ account, onLogout }: { account: ChatGptAccount; onLogout: () => 
 
   return (
     <main className="min-h-svh bg-background text-foreground">
-      <div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col px-4 sm:px-6">
+      <div className="mx-auto flex min-h-svh w-full max-w-[96rem] flex-col lg:flex-row">
+        <BootstrapSidebar selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} request={apiRequest} />
+        <div className="flex min-h-svh min-w-0 flex-1 flex-col px-4 sm:px-6">
         <header className="flex h-20 shrink-0 items-center justify-between border-b border-border/70">
           <div className="flex items-center gap-3">
             <div className="grid size-10 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/15">
@@ -237,13 +249,13 @@ function Chat({ account, onLogout }: { account: ChatGptAccount; onLogout: () => 
                     </div>
                     <div
                       className={cn(
-                        "max-w-[78%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 shadow-sm",
+                        "rounded-2xl px-4 py-3 text-sm leading-6 shadow-sm",
                         message.role === "assistant"
-                          ? "rounded-tl-sm border border-border bg-card"
-                          : "rounded-tr-sm bg-primary text-primary-foreground",
+                          ? "w-full max-w-[92%] rounded-tl-sm border border-border bg-card"
+                          : "max-w-[78%] whitespace-pre-wrap rounded-tr-sm bg-primary text-primary-foreground",
                       )}
                     >
-                      {message.body}
+                      {message.role === "assistant" ? <AssistantMessageContent body={message.body} /> : message.body}
                     </div>
                   </article>
                 ))}
@@ -290,6 +302,7 @@ function Chat({ account, onLogout }: { account: ChatGptAccount; onLogout: () => 
             <p className="mt-2 text-center text-[11px] text-muted-foreground">Enter to send · Shift + Enter for a new line</p>
           </div>
         </section>
+        </div>
       </div>
     </main>
   );
@@ -299,6 +312,11 @@ function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
 
   useEffect(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("qwatch-codex-thread:") && !key.startsWith(THREAD_STORAGE_PREFIX)) {
+        localStorage.removeItem(key);
+      }
+    }
     apiRequest<AuthStatus>("/auth/status")
       .then(setAuth)
       .catch(() => setAuth({ authenticated: false, account: null, loginPending: false }));
@@ -306,7 +324,9 @@ function App() {
 
   async function logout() {
     await apiRequest("/auth/logout", { method: "POST" });
-    localStorage.removeItem("qwatch-codex-thread");
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("qwatch-codex-thread:")) localStorage.removeItem(key);
+    }
     setAuth({ authenticated: false, account: null, loginPending: false });
   }
 
