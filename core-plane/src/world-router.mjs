@@ -2,6 +2,8 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
+import { publishShadowMutation } from "./shadow-projection.mjs";
+
 const MAX_MIRROR_BODY_BYTES = 2 * 1024 * 1024;
 const HOP_BY_HOP_HEADERS = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade"]);
 
@@ -228,6 +230,32 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
         onMirrorError(error);
         response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
         response.end(JSON.stringify({ error: "Core event mirror unavailable" }));
+      }
+      return;
+    }
+
+    if (request.method === "POST" && request.url === "/internal/core/shadow-mutations") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      try {
+        const input = JSON.parse((await collectRequest(request)).toString("utf8"));
+        const result = await publishShadowMutation(store, input);
+        lastMirrorError = null;
+        response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store", "x-qwatch-correlation-id": input.correlationId });
+        response.end(JSON.stringify(result));
+      } catch (error) {
+        if (/Shadow|mutationId|legacyId|_creationTime|endpoint secrets|World revision/.test(error?.message ?? "")) {
+          response.writeHead(400, { "content-type": "application/json", "cache-control": "no-store" });
+          response.end(JSON.stringify({ error: error.message }));
+        } else {
+          lastMirrorError = error;
+          onMirrorError(error);
+          response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+          response.end(JSON.stringify({ error: "Core shadow publication unavailable" }));
+        }
       }
       return;
     }

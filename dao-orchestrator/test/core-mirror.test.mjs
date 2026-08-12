@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { postCoreMirrorEvent } from "../src/core-mirror.mjs";
+import { postCoreMirrorEvent, postCoreShadowDocument } from "../src/core-mirror.mjs";
 
 test("does not contact a mirror when it is not configured", async () => {
   let called = false;
@@ -43,4 +43,17 @@ test("surfaces mirror rejection to the caller", async () => {
     }),
     /HTTP 503/,
   );
+});
+
+test("publishes exact background-worker shadow documents", async () => {
+  const document = { _id: "run-1", _creationTime: 10, status: "running" };
+  let body;
+  const result = await postCoreShadowDocument({
+    url: "http://router/internal/core/shadow-mutations", token: "token", table: "daoRuns", document,
+    mutationKey: "run-update:20", correlationId: "run:run-1",
+    fetchImpl: async (_url, init) => { body = JSON.parse(init.body); return new Response("{}", { status: 201, headers: { "content-type": "application/json" } }); },
+  });
+  assert.equal(result.published, true);
+  assert.equal(body.mutationId, "run-update:20:daoRuns:run-1");
+  assert.deepEqual(body.document, document);
 });

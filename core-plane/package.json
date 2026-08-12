@@ -7,7 +7,8 @@
     "test": "node --test",
     "test:postgres": "node --test test/postgres-preservation-store.test.mjs",
     "import:legacy-convex": "node src/import-legacy-convex.mjs",
-    "import:legacy-files-resources": "node src/import-legacy-files-resources.mjs"
+    "import:legacy-files-resources": "node src/import-legacy-files-resources.mjs",
+    "shadow:rebuild-compare": "node src/rebuild-compare-shadow.mjs"
   },
   "dependencies": {
     "pg": "^8.16.3"

@@ -17,6 +17,7 @@ import {
   validateSchemaValue,
 } from "./dashboard-dsl.mjs";
 import { discoverGithubOrganization } from "./github-organization.mjs";
+import { postCoreShadowDocuments } from "./core-shadow.mjs";
 import {
   agentRpcMessage,
   endpointFingerprint,
@@ -31,6 +32,8 @@ const convexUrl = process.env.CONVEX_URL;
 const daoServiceToken = process.env.DAO_SERVICE_TOKEN;
 const internalAgentToken = process.env.INTERNAL_AGENT_TOKEN;
 const daoCapabilityToken = process.env.DAO_CAPABILITY_TOKEN;
+const coreShadowUrl = process.env.CORE_SHADOW_URL;
+const coreShadowToken = process.env.CORE_MIRROR_TOKEN;
 
 if (!convexUrl || !daoServiceToken || !internalAgentToken || !daoCapabilityToken) {
   throw new Error("CONVEX_URL, DAO_SERVICE_TOKEN, INTERNAL_AGENT_TOKEN, and DAO_CAPABILITY_TOKEN are required");
@@ -39,6 +42,60 @@ if (!convexUrl || !daoServiceToken || !internalAgentToken || !daoCapabilityToken
 const convex = new ConvexHttpClient(convexUrl);
 const codex = new CodexAppServer();
 let activeLoginId = null;
+
+function requestCorrelation(request) {
+  return typeof request.headers["x-qwatch-correlation-id"] === "string" ? request.headers["x-qwatch-correlation-id"] : `legacy-${Date.now()}`;
+}
+
+async function mirrorEntries(request, label, entries) {
+  const correlationId = requestCorrelation(request);
+  await postCoreShadowDocuments({ url: coreShadowUrl, token: coreShadowToken, correlationId, mutationKey: `${correlationId}:${label}` }, entries)
+    .catch((error) => console.error("Core shadow publication failed", error));
+}
+
+async function mirrorBestEffort(label, operation) {
+  try {
+    await operation();
+  } catch (error) {
+    console.error(`Core shadow snapshot failed for ${label}`, error);
+  }
+}
+
+async function mirrorConversation(request, conversationId, label) {
+  await mirrorBestEffort(label, async () => {
+    const [conversation, messages] = await Promise.all([
+      convex.query(api.conversations.get, { conversationId }),
+      convex.query(api.messages.list, { conversationId }),
+    ]);
+    await mirrorEntries(request, label, [["conversations", conversation], ["messages", messages]]);
+  });
+}
+
+async function mirrorRun(request, runId, label) {
+  if (!runId) return;
+  await mirrorBestEffort(label, async () => {
+    const details = await convex.query(api.daoRuns.get, { runId });
+    if (!details) return;
+    await mirrorEntries(request, label, [["daos", details.dao], ["daoRuns", details.run], ["runEvidenceSources", details.sources], ["runPhases", details.phases], ["runEvents", details.events], ["artifacts", details.artifacts], ["manifests", details.manifest]]);
+  });
+}
+
+async function mirrorDao(request, daoId, label) {
+  if (!daoId) return;
+  await mirrorBestEffort(label, async () => {
+    const details = await convex.query(api.daoRuns.getDao, { daoId });
+    if (!details) return;
+    await mirrorEntries(request, label, [["daos", details.dao], ["evidenceSources", details.sources], ["daoRuns", details.runs], ["graphSnapshots", details.activeGraphSnapshot]]);
+  });
+}
+
+async function mirrorDashboard(request, runId, label) {
+  await mirrorBestEffort(label, async () => {
+    const details = await convex.query(api.dashboards.shadowForRun, { token: daoServiceToken, runId });
+    if (!details) return;
+    await mirrorEntries(request, label, [["dashboards", details.dashboards], ["adminFeedbackEvents", details.feedback], ["adminInputRequests", details.inputRequests], ["learningProposals", details.proposals], ["daoLearnings", details.activeLearnings]]);
+  });
+}
 
 codex.on("notification", (message) => {
   if (message.method === "account/login/completed") {
@@ -436,6 +493,7 @@ const server = createServer(async (request, response) => {
         runId: runId ?? undefined,
         now: Date.now(),
       });
+      await mirrorConversation(request, result.conversationId, "conversation-created");
       sendJson(response, 201, result);
       return;
     }
@@ -508,6 +566,8 @@ const server = createServer(async (request, response) => {
         title: conversation.title === "New thread" ? `Dashboard: ${spec.title}`.slice(0, 80) : undefined,
         now: Date.now(),
       });
+      await mirrorDashboard(request, runId, "dashboard-created");
+      await mirrorConversation(request, conversation._id, "dashboard-conversation-updated");
       sendJson(response, 201, { ...created, spec, conversationId: conversation._id, threadId: result.threadId });
       return;
     }
@@ -577,6 +637,7 @@ const server = createServer(async (request, response) => {
         manifestHash: runDetails.manifest?.contentHash,
         now: Date.now(),
       });
+      await mirrorDashboard(request, runId, "feedback-recorded");
       sendJson(response, 201, result);
       return;
     }
@@ -586,6 +647,7 @@ const server = createServer(async (request, response) => {
       const account = await requireAccount();
       const body = await readJson(request);
       if (!["approved", "rejected"].includes(body.status)) throw new HttpError(400, "Review status must be approved or rejected");
+      const shadowRunId = await convex.query(api.dashboards.shadowRunForProposal, { token: daoServiceToken, proposalId: proposalReviewMatch[1] });
       const result = await convex.mutation(api.dashboards.reviewProposal, {
         token: daoServiceToken,
         proposalId: proposalReviewMatch[1],
@@ -593,6 +655,7 @@ const server = createServer(async (request, response) => {
         actorId: actorIdFor(account),
         now: Date.now(),
       });
+      if (shadowRunId) await mirrorDashboard(request, shadowRunId, "learning-reviewed");
       sendJson(response, 200, result);
       return;
     }
@@ -600,12 +663,14 @@ const server = createServer(async (request, response) => {
     const inputDismissMatch = url.pathname.match(/^\/admin-input-requests\/([^/]+)\/dismiss$/);
     if (request.method === "POST" && inputDismissMatch) {
       const account = await requireAccount();
+      const shadowRunId = await convex.query(api.dashboards.shadowRunForInputRequest, { token: daoServiceToken, requestId: inputDismissMatch[1] });
       const result = await convex.mutation(api.dashboards.dismissInputRequest, {
         token: daoServiceToken,
         requestId: inputDismissMatch[1],
         actorId: actorIdFor(account),
         now: Date.now(),
       });
+      if (shadowRunId) await mirrorDashboard(request, shadowRunId, "input-request-dismissed");
       sendJson(response, 200, result);
       return;
     }
@@ -671,6 +736,7 @@ const server = createServer(async (request, response) => {
         graphSnapshotId: graphSnapshotId ?? undefined,
         conversationId: conversation._id,
       });
+      await mirrorConversation(request, conversation._id, "chat-user-message");
       startJsonStream(response);
       writeJsonLine(response, {
         type: "accepted",
@@ -711,6 +777,7 @@ const server = createServer(async (request, response) => {
           graphSnapshotId: graphSnapshotId ?? undefined,
           conversationId: conversation._id,
         });
+        await mirrorConversation(request, conversation._id, "chat-assistant-message");
         writeJsonLine(response, { type: "complete", ...result, conversationId: conversation._id });
       } catch (error) {
         const recoveryKind = recoverableThreadErrorKind(error);
@@ -804,6 +871,7 @@ const server = createServer(async (request, response) => {
         graphSnapshotId: graph.snapshot._id,
         conversationId: conversation._id,
       });
+      await mirrorConversation(request, conversation._id, "graph-answer-messages");
       sendJson(response, 200, {
         answerMarkdown,
         threadId: result.threadId,
@@ -836,6 +904,8 @@ const server = createServer(async (request, response) => {
         discoverySummary: discovery.summary,
         now: Date.now(),
       });
+      await mirrorDao(request, result.daoId, "organization-created");
+      await mirrorRun(request, result.runId, "organization-run-created");
       sendJson(response, 202, result);
       return;
     }
@@ -850,6 +920,7 @@ const server = createServer(async (request, response) => {
         name,
         now: Date.now(),
       });
+      await mirrorDao(request, result.daoId, "dao-created");
       sendJson(response, 201, result);
       return;
     }
@@ -871,6 +942,7 @@ const server = createServer(async (request, response) => {
         repositories,
         now: Date.now(),
       });
+      await mirrorDao(request, daoRepositoriesMatch[1], "dao-repositories-added");
       sendJson(response, 201, result);
       return;
     }
@@ -886,6 +958,8 @@ const server = createServer(async (request, response) => {
         sourceIds,
         now: Date.now(),
       });
+      await mirrorDao(request, daoRunsMatch[1], "dao-run-created");
+      await mirrorRun(request, result.runId, "dao-run-created");
       sendJson(response, 202, result);
       return;
     }
@@ -906,6 +980,8 @@ const server = createServer(async (request, response) => {
         repositories,
         now: Date.now(),
       });
+      await mirrorDao(request, daoAnalyzeMatch[1], "dao-analysis-created");
+      await mirrorRun(request, result.runId, "dao-analysis-created");
       sendJson(response, 202, result);
       return;
     }
@@ -919,6 +995,8 @@ const server = createServer(async (request, response) => {
         repoUrl,
         now: Date.now(),
       });
+      await mirrorDao(request, result.daoId, "bootstrap-run-created");
+      await mirrorRun(request, result.runId, "bootstrap-run-created");
       sendJson(response, 202, result);
       return;
     }
@@ -931,6 +1009,7 @@ const server = createServer(async (request, response) => {
         runId: retryMatch[1],
         now: Date.now(),
       });
+      await mirrorRun(request, retryMatch[1], "run-retried");
       sendJson(response, 202, { queued: true });
       return;
     }
@@ -951,6 +1030,8 @@ const server = createServer(async (request, response) => {
         createdBy: "user",
         now: Date.now(),
       });
+      await mirrorDao(request, result.daoId, "repository-successor-created");
+      await mirrorRun(request, result.runId, "repository-successor-created");
       sendJson(response, 202, result);
       return;
     }
@@ -969,6 +1050,8 @@ const server = createServer(async (request, response) => {
         createdBy: "user",
         now: Date.now(),
       });
+      await mirrorDao(request, result.daoId, "reverify-successor-created");
+      await mirrorRun(request, result.runId, "reverify-successor-created");
       sendJson(response, 202, result);
       return;
     }
@@ -981,6 +1064,7 @@ const server = createServer(async (request, response) => {
         runId: cancelMatch[1],
         now: Date.now(),
       });
+      await mirrorRun(request, cancelMatch[1], "run-cancelled");
       sendJson(response, 200, { cancelled: true });
       return;
     }
@@ -993,6 +1077,7 @@ const server = createServer(async (request, response) => {
         runId: graphRebuildMatch[1],
         now: Date.now(),
       });
+      await mirrorRun(request, graphRebuildMatch[1], "graph-rebuild-queued");
       sendJson(response, 202, { queued: true });
       return;
     }

@@ -5,7 +5,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
 
 import { createCapabilityService } from "./capabilities.mjs";
-import { postCoreMirrorEvent } from "./core-mirror.mjs";
+import { postCoreMirrorEvent, postCoreShadowDocument } from "./core-mirror.mjs";
 import { PHASES, readArtifact, writeArtifact } from "./lib.mjs";
 import { createRpcProviderRegistry } from "./rpc-providers.mjs";
 import * as phaseHandlers from "./phases.mjs";
@@ -37,6 +37,15 @@ const rpcProviders = createRpcProviderRegistry({
 });
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+async function mirrorRunDocuments(runId, label) {
+  const details = await convex.query(api.daoRuns.get, { runId });
+  if (!details) return;
+  const timestamp = details.run.updatedAt ?? Date.now();
+  const options = { url: process.env.CORE_SHADOW_URL, token: process.env.CORE_MIRROR_TOKEN, mutationKey: `${label}:${timestamp}`, correlationId: `run:${runId}` };
+  const entries = [["daos", details.dao], ["daoRuns", details.run], ...details.sources.map((document) => ["runEvidenceSources", document]), ...details.phases.map((document) => ["runPhases", document]), ...details.events.map((document) => ["runEvents", document]), ...details.artifacts.map((document) => ["artifacts", document]), ["manifests", details.manifest]];
+  for (const [table, document] of entries) await postCoreShadowDocument({ ...options, table, document });
+}
 
 function graphWriteBatches(items, { maxItems, maxBytes = 180_000 }) {
   const batches = [];
@@ -91,6 +100,7 @@ const context = {
       sources,
       now: Date.now(),
     });
+    await mirrorRunDocuments(runId, "source-pins-updated").catch((error) => console.error("Core run shadow mirror failed", error));
   },
   async updateRun(runId, values) {
     await convex.mutation(api.daoRuns.updateRun, {
@@ -100,6 +110,7 @@ const context = {
       now: Date.now(),
       ...values,
     });
+    await mirrorRunDocuments(runId, "run-updated").catch((error) => console.error("Core run shadow mirror failed", error));
   },
   async getPreviousManifest(runId) {
     return await convex.query(api.daoRuns.previousManifest, { runId });
@@ -185,6 +196,7 @@ const context = {
           },
         },
       }).catch((error) => console.error("Core graph publication mirror failed", error));
+      await mirrorRunDocuments(run._id, "graph-published").catch((error) => console.error("Core graph shadow mirror failed", error));
       return snapshotId;
     } catch (error) {
       await convex.mutation(api.knowledgeGraph.failSnapshot, {

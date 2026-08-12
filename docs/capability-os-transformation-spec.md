@@ -2296,7 +2296,7 @@ Rules for completing a milestone:
 
 ### Stage 3: dual publication and projections
 
-- [ ] **M3 — Journal-first shadow publication.** Dual-publish current mutations into Core events/objects/native datasets, rebuild legacy Convex-shaped projections, and continuously compare representative reads. Gate: a journal rebuild matches golden legacy projections with no unexplained difference.
+- [x] **M3 — Journal-first shadow publication.** Dual-publish current mutations into Core events/objects/native datasets, rebuild legacy Convex-shaped projections, and continuously compare representative reads. Gate: a journal rebuild matches golden legacy projections with no unexplained difference. Report: `docs/implementation-reports/M3-journal-shadow-projections.md`.
 
 ### Stage 4: Agent Broker
 

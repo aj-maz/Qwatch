@@ -102,6 +102,8 @@ services:
       DAO_CAPABILITY_TOKEN: qwatch-local-readonly-capabilities
       DAO_CAPABILITY_URL: http://dao-orchestrator:4700/internal/capabilities/call
       QWATCH_WEB_SEARCH_ENABLED: "${QWATCH_WEB_SEARCH_ENABLED:-true}"
+      CORE_SHADOW_URL: http://world-router:4400/internal/core/shadow-mutations
+      CORE_MIRROR_TOKEN: qwatch-local-core-mirror
       QWATCH_CONTEXT_TURN_LIMIT: "${QWATCH_CONTEXT_TURN_LIMIT:-8}"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       PORT: "4500"
@@ -209,6 +211,7 @@ services:
       DAO_SERVICE_TOKEN: qwatch-local-dao-service
       AGENT_API_URL: http://world-router:4400
       CORE_MIRROR_URL: http://world-router:4400/internal/core/events
+      CORE_SHADOW_URL: http://world-router:4400/internal/core/shadow-mutations
       CORE_MIRROR_TOKEN: qwatch-local-core-mirror
       INTERNAL_AGENT_TOKEN: qwatch-local-internal-agent
       DAO_CAPABILITY_TOKEN: qwatch-local-readonly-capabilities

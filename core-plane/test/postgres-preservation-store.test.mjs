@@ -9,6 +9,7 @@ import { PostgresPreservationStore } from "../src/postgres-preservation-store.mj
 import { applyLegacyConvexImportPlan, buildLegacyConvexImportPlan, getPostgresLegacyProjection } from "../src/legacy-convex-importer.mjs";
 import { EXPECTED_TABLES } from "../src/legacy-convex-contract.mjs";
 import { applyLegacyFilesAndResources, buildLegacyFilesystemImportPlan, buildRpcResourceMigrationPlan, resolveLegacyFile } from "../src/legacy-files-resources.mjs";
+import { compareLegacyProjections, publishShadowMutation, readPostgresShadowProjection, rebuildPostgresShadowProjection, recordProjectionComparison } from "../src/shadow-projection.mjs";
 
 const databaseUrl = process.env.CORE_TEST_DATABASE_URL;
 
@@ -118,6 +119,25 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     assert(resourceRows.rows.every((row) => row.secret_object_id));
     const missingEvent = await store.pool.query("SELECT 1 FROM qwatch_core.events WHERE correlation_id=$1 AND event_type='migration.artifact.missing'", [filesystemPlan.fileImportBatchId]);
     assert.equal(missingEvent.rowCount, 1);
+
+    const initialProjection = Object.fromEntries(EXPECTED_TABLES.map((table) => [table, []]));
+    initialProjection.daos.push(dao);
+    const updatedDao = { ...dao, updatedAt: 2000 };
+    const shadow = await publishShadowMutation(store, { mutationId: `shadow-${suffix}`, table: "daos", legacyId: dao._id, operation: "upsert", document: updatedDao, correlationId: `shadow-${suffix}`, occurredAt: createdAt }, { worldRevisionId });
+    assert.equal(shadow.alreadyPublished, false);
+    assert.equal((await publishShadowMutation(store, { mutationId: `shadow-${suffix}`, table: "daos", legacyId: dao._id, operation: "upsert", document: updatedDao, correlationId: `shadow-${suffix}`, occurredAt: createdAt }, { worldRevisionId })).alreadyPublished, true);
+    await assert.rejects(
+      publishShadowMutation(store, { mutationId: `shadow-${suffix}`, table: "daos", legacyId: dao._id, operation: "upsert", document: { ...updatedDao, updatedAt: 9999 }, correlationId: `shadow-${suffix}`, occurredAt: createdAt }, { worldRevisionId }),
+      /Conflicting immutable shadow mutation/,
+    );
+    const rebuilt = await rebuildPostgresShadowProjection(store, initialProjection);
+    const expectedProjection = structuredClone(initialProjection);
+    expectedProjection.daos[0] = updatedDao;
+    assert.deepEqual(rebuilt, expectedProjection);
+    const storedProjection = await readPostgresShadowProjection(store);
+    assert.equal(compareLegacyProjections(expectedProjection, storedProjection).match, true);
+    const comparison = await recordProjectionComparison(store, expectedProjection, storedProjection, { comparisonKind: `postgres-fixture-${suffix}`, comparedAt: createdAt });
+    assert.equal(comparison.match, true);
   } finally {
     await store.close();
     await rm(fixtureRoot, { recursive: true, force: true });

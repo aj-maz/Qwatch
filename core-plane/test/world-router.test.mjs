@@ -172,3 +172,33 @@ test("authenticates and records asynchronous graph publication lineage", async (
   });
   assert.equal(invalidCounts.status, 400);
 });
+
+test("publishes authenticated journal-first shadow mutations", async () => {
+  const upstream = createServer((_request, response) => response.end("unused"));
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const published = [];
+  let projected = null;
+  store.pool = {
+    async query(sql, params) {
+      if (sql.includes("FROM qwatch_core.shadow_mutations")) return { rowCount: 0, rows: [] };
+      if (sql.includes("INSERT INTO qwatch_core.shadow_mutations")) { published.push(params); return { rowCount: 1, rows: [{ shadow_sequence: 1 }] }; }
+      if (sql.includes("INSERT INTO qwatch_core.shadow_projection_records")) { projected = { document: JSON.parse(params[2]), document_hash: params[3] }; return { rowCount: 1, rows: [] }; }
+      if (sql.includes("SELECT document,document_hash FROM qwatch_core.shadow_projection_records")) return { rowCount: projected ? 1 : 0, rows: projected ? [projected] : [] };
+      if (sql.includes("INSERT INTO qwatch_core.projection_comparisons")) return { rowCount: 1, rows: [] };
+      if (sql.includes("FROM qwatch_core.events")) return { rowCount: 0, rows: [] };
+      throw new Error(`Unexpected fake query: ${sql}`);
+    },
+  };
+  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), mirrorToken: "shadow-token" });
+  router.markReady();
+  const routerUrl = await listen(router.server);
+  const mutation = { mutationId: "message-fixture-create", table: "messages", legacyId: "message-fixture", operation: "upsert", document: { _id: "message-fixture", _creationTime: 100, role: "user", body: "fixture" }, correlationId: "shadow-fixture", occurredAt: "2026-08-12T12:00:00.000Z" };
+  assert.equal((await fetch(`${routerUrl}/internal/core/shadow-mutations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(mutation) })).status, 401);
+  const response = await fetch(`${routerUrl}/internal/core/shadow-mutations`, { method: "POST", headers: { authorization: "Bearer shadow-token", "content-type": "application/json" }, body: JSON.stringify(mutation) });
+  assert.equal(response.status, 201);
+  assert.equal(published.length, 1);
+  assert.equal(published[0][2], "messages");
+  const event = store.listEvents({ correlationId: "shadow-fixture" })[0];
+  assert.equal(event.eventType, "legacy.messages.upserted");
+});

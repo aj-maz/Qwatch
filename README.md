@@ -70,6 +70,8 @@ The Stage 2 logical importer consumes only an extracted Convex export, never Con
 
 The paired filesystem/resource importer publishes verified analysis and registered runner bytes to Core objects, inventories rebuildable workspaces, records mismatches instead of blessing them, and replaces visible RPC endpoints with opaque protected resource references. Its operator workflow is in `docs/legacy-files-resources-operations.md`.
 
+New compatibility mutations are shadow-published as immutable Core events and objects, then materialized into exact Convex-shaped projection records with per-mutation comparisons. Full replay comparison against a consistent logical export is documented in `docs/shadow-projection-operations.md`; compatibility reads still come from legacy Convex at this stage.
+
 ## Generated DAO dashboards and admin learning
 
 The Dashboard workspace uses the versioned catalog in `dashboard/catalog.json`. Codex composes a declarative `qwatch-dashboard-v1` spec from registered components, datasets, and feedback capabilities; it never generates React, database queries, permissions, or mutations. The Agent API validates component/dataset compatibility, feedback targets, collection fields, layout bounds, and agent-created admin input requests before saving a dashboard.

@@ -599,6 +599,39 @@ export const getForRun = query({
   },
 });
 
+export const shadowForRun = query({
+  args: { token: v.string(), runId: v.id("daoRuns") },
+  handler: async (ctx, { token, runId }) => {
+    requireServiceToken(token);
+    const run = await ctx.db.get(runId);
+    if (!run) return null;
+    const [dashboards, feedback, inputRequests, proposals, activeLearnings] = await Promise.all([
+      ctx.db.query("dashboards").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
+      ctx.db.query("adminFeedbackEvents").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
+      ctx.db.query("adminInputRequests").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
+      ctx.db.query("learningProposals").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
+      ctx.db.query("daoLearnings").withIndex("by_dao_and_status", (q) => q.eq("daoId", run.daoId).eq("status", "active")).collect(),
+    ]);
+    return { dashboards, feedback, inputRequests, proposals, activeLearnings };
+  },
+});
+
+export const shadowRunForProposal = query({
+  args: { token: v.string(), proposalId: v.id("learningProposals") },
+  handler: async (ctx, { token, proposalId }) => {
+    requireServiceToken(token);
+    return (await ctx.db.get(proposalId))?.runId ?? null;
+  },
+});
+
+export const shadowRunForInputRequest = query({
+  args: { token: v.string(), requestId: v.id("adminInputRequests") },
+  handler: async (ctx, { token, requestId }) => {
+    requireServiceToken(token);
+    return (await ctx.db.get(requestId))?.runId ?? null;
+  },
+});
+
 export const create = mutation({
   args: {
     token: v.string(),
