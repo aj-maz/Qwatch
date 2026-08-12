@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+
+import { bootstrapLegacyWorld, LEGACY_SERVICES, LEGACY_WORLD_ID } from "../src/bootstrap-legacy-world.mjs";
+import { FilePreservationStore } from "../src/preservation-store.mjs";
+import { createWorldRouter, routeEvent } from "../src/world-router.mjs";
+
+const cleanups = [];
+
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  cleanups.push(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+async function coreStore() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "qwatch-world-router-"));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  return await FilePreservationStore.open(root);
+}
+
+after(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+});
+
+test("bootstraps the coarse wrapped Legacy World idempotently", async () => {
+  const store = await coreStore();
+  const first = await bootstrapLegacyWorld(store);
+  assert.equal(first.world.worldRevisionId, LEGACY_WORLD_ID);
+  assert.equal(first.created, true);
+  assert.equal(first.activated, true);
+  assert.equal(Object.keys(first.world.capabilityBindings).length, LEGACY_SERVICES.length);
+  const second = await bootstrapLegacyWorld(store);
+  assert.equal(second.created, false);
+  assert.equal(second.activated, false);
+  assert.equal(store.listEvents({ correlationId: "bootstrap-legacy-world" }).length, 2);
+});
+
+test("classifies the required legacy lineage fixture families", () => {
+  assert.equal(routeEvent("POST", "/chat"), "conversation.message.received");
+  assert.equal(routeEvent("POST", "/daos/dao-fixture/runs"), "dao.analysis.requested");
+  assert.equal(routeEvent("POST", "/graph/ask"), "graph.question.received");
+  assert.equal(routeEvent("POST", "/dashboards/generate"), "dashboard.generate.requested");
+  assert.equal(routeEvent("POST", "/feedback"), "admin.feedback.received");
+  assert.equal(routeEvent("GET", "/health"), null);
+});
+
+test("forwards compatibility bytes and mirrors only credential-free metadata", async () => {
+  const secret = "https://rpc.example.invalid/private-api-key";
+  const upstreamBody = '{"daoId":"dao-fixture","runId":"run-fixture"}\n';
+  const upstream = createServer(async (request, response) => {
+    for await (const _chunk of request) { /* consume */ }
+    response.writeHead(202, { "content-type": "application/json; charset=utf-8", "x-upstream": "legacy" });
+    response.end(upstreamBody);
+  });
+  const upstreamUrl = await listen(upstream);
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const router = createWorldRouter({ store, upstreamUrl });
+  router.markReady();
+  const routerUrl = await listen(router.server);
+
+  const response = await fetch(`${routerUrl}/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-qwatch-correlation-id": "correlation-fixture" },
+    body: JSON.stringify({ message: `Use ${secret}` }),
+  });
+  assert.equal(response.status, 202);
+  assert.equal(response.headers.get("x-upstream"), "legacy");
+  assert.equal(await response.text(), upstreamBody);
+  assert.equal(response.headers.get("x-qwatch-world-revision-id"), LEGACY_WORLD_ID);
+
+  const [event] = store.listEvents({ correlationId: "correlation-fixture" });
+  assert.equal(event.eventType, "conversation.message.received");
+  assert.equal(event.worldRevisionId, LEGACY_WORLD_ID);
+  const payload = (await store.getObject(event.payloadObjectId)).bytes.toString("utf8");
+  assert(!payload.includes(secret));
+  assert(!payload.includes("private-api-key"));
+  assert.match(payload, /"request"/);
+  assert.match(payload, /"runId": "run-fixture"/);
+});
+
+test("preserves NDJSON response framing and exposes separate readiness", async () => {
+  const body = '{"type":"accepted"}\n{"type":"complete"}\n';
+  const upstream = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/x-ndjson" });
+    response.write('{"type":"accepted"}\n');
+    response.end('{"type":"complete"}\n');
+  });
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream) });
+  const routerUrl = await listen(router.server);
+  assert.equal((await fetch(`${routerUrl}/health/live`)).status, 200);
+  assert.equal((await fetch(`${routerUrl}/health/ready`)).status, 503);
+  router.markReady();
+  assert.equal((await fetch(`${routerUrl}/health/ready`)).status, 200);
+  const response = await fetch(`${routerUrl}/unclassified-stream`, { method: "POST", body: "{}" });
+  assert.equal(await response.text(), body);
+});
+
+test("authenticates and records asynchronous graph publication lineage", async () => {
+  const upstream = createServer((_request, response) => response.end("unused"));
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const router = createWorldRouter({
+    store,
+    upstreamUrl: await listen(upstream),
+    mirrorToken: "core-mirror-fixture",
+  });
+  router.markReady();
+  const routerUrl = await listen(router.server);
+  const event = {
+    eventType: "graph.snapshot.published",
+    scope: { kind: "run", id: "run-fixture" },
+    correlationId: "graph:run-fixture:snapshot-fixture",
+    payload: {
+      daoId: "dao-fixture",
+      runId: "run-fixture",
+      snapshotId: "snapshot-fixture",
+      stage: "enriched",
+      schemaVersion: "qwatch-knowledge-graph-v1",
+      sourceRevisionHash: "source-fixture",
+      contentHash: "content-fixture",
+      artifactPath: "runs/run-fixture/knowledge-graph.json",
+      nodeCount: 3,
+      edgeCount: 2,
+      uncertaintyCount: 1,
+    },
+  };
+
+  const unauthorized = await fetch(`${routerUrl}/internal/core/events`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const response = await fetch(`${routerUrl}/internal/core/events`, {
+    method: "POST",
+    headers: { authorization: "Bearer core-mirror-fixture", "content-type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get("x-qwatch-world-revision-id"), LEGACY_WORLD_ID);
+
+  const [stored] = store.listEvents({ correlationId: event.correlationId });
+  assert.equal(stored.eventType, "graph.snapshot.published");
+  assert.deepEqual(stored.scope, { kind: "run", id: "run-fixture" });
+  const payload = JSON.parse((await store.getObject(stored.payloadObjectId)).bytes.toString("utf8"));
+  assert.equal(payload.snapshotId, "snapshot-fixture");
+  assert.equal(payload.nodeCount, 3);
+
+  const unexpected = await fetch(`${routerUrl}/internal/core/events`, {
+    method: "POST",
+    headers: { authorization: "Bearer core-mirror-fixture", "content-type": "application/json" },
+    body: JSON.stringify({ ...event, payload: { ...event.payload, rpcUrl: "https://rpc.invalid/private-key" } }),
+  });
+  assert.equal(unexpected.status, 400);
+
+  const invalidCounts = await fetch(`${routerUrl}/internal/core/events`, {
+    method: "POST",
+    headers: { authorization: "Bearer core-mirror-fixture", "content-type": "application/json" },
+    body: JSON.stringify({ ...event, payload: { ...event.payload, nodeCount: -1 } }),
+  });
+  assert.equal(invalidCounts.status, 400);
+});

@@ -18,7 +18,7 @@ export default defineConfig({
     },
     proxy: {
       "/agent-api": {
-        target: "http://agent-api:4500",
+        target: "http://world-router:4400",
         changeOrigin: true,
         rewrite: (requestPath) => requestPath.replace(/^\/agent-api/, ""),
       },

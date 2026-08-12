@@ -389,8 +389,8 @@ export function createLiveCapturePlan({ repositoryRoot = DEFAULT_REPOSITORY_ROOT
         composeVolume,
         destination,
         sourceMountMode: "read_only",
-        requiresQuiescedCopy: ["analysis-data", "codex-home", "convex-data", "postgres-data", "repo-work"].includes(name),
-        containsSecrets: ["convex-config", "codex-home"].includes(name),
+        requiresQuiescedCopy: ["analysis-data", "codex-home", "convex-data", "core-objects", "core-postgres-data", "postgres-data", "repo-work"].includes(name),
+        containsSecrets: ["convex-config", "codex-home", "core-objects"].includes(name),
         rebuildable: name === "node-modules",
         copyCommandTemplate: [
           "docker", "run", "--rm", "--network", "none", "--read-only",
@@ -403,7 +403,7 @@ export function createLiveCapturePlan({ repositoryRoot = DEFAULT_REPOSITORY_ROOT
     safeguards: [
       "Do not inventory live Postgres or Convex storage as a consistent backup; use the logical export and a quiesced volume copy.",
       "Mount every source volume read-only and write only to a fresh output directory.",
-      "Keep convex-config and codex-home snapshots outside Git with operator-only permissions.",
+      "Keep convex-config, codex-home, and core-objects snapshots outside Git with operator-only permissions.",
       "Restore only into a new empty target and verify hashes before any service uses it.",
     ],
   };

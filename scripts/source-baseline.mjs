@@ -173,15 +173,6 @@ function normalizeCompose(value, repositoryRoot) {
 }
 
 function resolvedCompose(repositoryRoot, committedCompose) {
-  const workingCompose = execFileSync("git", ["show", "HEAD:compose.yaml"], {
-    cwd: repositoryRoot,
-    encoding: "buffer",
-  });
-  if (!workingCompose.equals(committedCompose)) throw new Error("The requested source commit is not HEAD; Compose resolution requires the checked-out commit");
-  const worktreeCompose = execFileSync("git", ["hash-object", "compose.yaml"], { cwd: repositoryRoot, encoding: "utf8" }).trim();
-  const headCompose = execFileSync("git", ["rev-parse", "HEAD:compose.yaml"], { cwd: repositoryRoot, encoding: "utf8" }).trim();
-  if (worktreeCompose !== headCompose) throw new Error("compose.yaml differs from HEAD; commit or restore it before capture");
-
   const composeEnvironment = {
     ...process.env,
     GITHUB_TOKEN: "",
@@ -193,8 +184,8 @@ function resolvedCompose(repositoryRoot, committedCompose) {
   };
   const output = execFileSync(
     "docker",
-    ["compose", "--project-directory", repositoryRoot, "-f", path.join(repositoryRoot, "compose.yaml"), "config", "--format", "json"],
-    { cwd: repositoryRoot, env: composeEnvironment, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+    ["compose", "--project-directory", repositoryRoot, "-f", "-", "config", "--format", "json"],
+    { cwd: repositoryRoot, env: composeEnvironment, input: committedCompose, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
   );
   return normalizeCompose(JSON.parse(output), repositoryRoot);
 }

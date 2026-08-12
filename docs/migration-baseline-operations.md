@@ -8,7 +8,7 @@ This runbook captures logical Convex data and filesystem evidence without treati
 node scripts/data-baseline.mjs plan-live --output runtime-baseline/migration-1
 ~~~
 
-`plan-live` is a dry run. It resolves the seven Compose volume names and prints:
+`plan-live` is a dry run. It resolves all nine Compose volume names and prints:
 
 - the logical Convex snapshot destination and CLI command;
 - a read-only Docker mount/copy template for each named volume;
@@ -20,7 +20,7 @@ The plan never reads the Docker socket, mounts a volume, stops a service, export
 
 ## 2. Protect the destination
 
-Use an operator-owned destination with permissions no broader than `0700`. Keep `convex-config` and `codex-home` output outside source control and normal application mounts. The volume copy templates assume each destination directory already exists.
+Use an operator-owned destination with permissions no broader than `0700`. Keep `convex-config`, `codex-home`, and `core-objects` output outside source control and normal application mounts. The volume copy templates assume each destination directory already exists.
 
 ## 3. Create the logical Convex export
 
@@ -52,10 +52,12 @@ Do not use a live tar of `postgres-data` or `convex-data` as a database backup. 
 - `analysis-data`
 - `codex-home`
 - `convex-data`
+- `core-objects`
+- `core-postgres-data`
 - `postgres-data`
 - `repo-work`
 
-`convex-config` contains secrets but is normally static. `node-modules` is rebuildable. Every generated Docker copy template mounts its source volume read-only, disables networking, uses a read-only container root, and writes only to a fresh bind-mounted destination.
+`core-objects` may contain sensitive evidence and must be copied consistently with `core-postgres-data`. `convex-config` contains secrets but is normally static. `node-modules` is rebuildable. Every generated Docker copy template mounts its source volume read-only, disables networking, uses a read-only container root, and writes only to a fresh bind-mounted destination.
 
 After extracting a volume copy into a protected directory, create and verify its content-addressed file inventory:
 

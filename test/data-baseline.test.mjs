@@ -103,10 +103,14 @@ test("produces a dry live plan with all named volumes and secret/quiescence safe
     "codex-home",
     "convex-config",
     "convex-data",
+    "core-objects",
+    "core-postgres-data",
     "node-modules",
     "postgres-data",
     "repo-work",
   ]);
   assert(plan.volumes.find((volume) => volume.name === "postgres-data").requiresQuiescedCopy);
+  assert(plan.volumes.find((volume) => volume.name === "core-postgres-data").requiresQuiescedCopy);
+  assert(plan.volumes.find((volume) => volume.name === "core-objects").containsSecrets);
   assert(plan.volumes.find((volume) => volume.name === "codex-home").containsSecrets);
 });

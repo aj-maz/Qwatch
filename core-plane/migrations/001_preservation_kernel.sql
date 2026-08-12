@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE SCHEMA IF NOT EXISTS qwatch_core;
 
 CREATE TABLE qwatch_core.objects (
@@ -86,5 +84,3 @@ CREATE TRIGGER world_revisions_immutable BEFORE UPDATE OR DELETE ON qwatch_core.
 FOR EACH ROW EXECUTE FUNCTION qwatch_core.reject_immutable_change();
 CREATE TRIGGER events_immutable BEFORE UPDATE OR DELETE ON qwatch_core.events
 FOR EACH ROW EXECUTE FUNCTION qwatch_core.reject_immutable_change();
-
-COMMIT;

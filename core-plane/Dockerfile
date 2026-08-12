@@ -1,0 +1,18 @@
+FROM node:22-bookworm-slim
+
+WORKDIR /srv
+
+COPY core-plane/package.json core-plane/package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY core-plane/src ./src
+COPY core-plane/migrations ./migrations
+COPY core-plane/test ./test
+
+RUN mkdir -p /core-objects && chown node:node /core-objects
+
+USER node
+
+EXPOSE 4400
+
+CMD ["node", "src/server.mjs"]

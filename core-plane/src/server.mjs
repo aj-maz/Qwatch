@@ -1,0 +1,38 @@
+import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
+import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
+import { createWorldRouter } from "./world-router.mjs";
+
+const port = Number(process.env.PORT ?? 4400);
+const databaseUrl = process.env.CORE_DATABASE_URL;
+const objectRoot = process.env.CORE_OBJECT_ROOT ?? "/core-objects";
+const upstreamUrl = process.env.UPSTREAM_URL ?? "http://agent-api:4500";
+
+if (!databaseUrl) throw new Error("CORE_DATABASE_URL is required");
+
+const store = new PostgresPreservationStore({ databaseUrl, objectRoot });
+await store.initialize();
+await bootstrapLegacyWorld(store);
+
+const router = createWorldRouter({
+  store,
+  upstreamUrl,
+  mirrorToken: process.env.CORE_MIRROR_TOKEN,
+  onMirrorError(error) {
+    console.error("World Router mirror error", error);
+  },
+});
+router.markReady();
+
+router.server.listen(port, "0.0.0.0", () => {
+  console.log(`Qwatch World Router listening on http://0.0.0.0:${port}`);
+});
+
+async function shutdown() {
+  router.server.close(async () => {
+    await store.close();
+    process.exit(0);
+  });
+}
+
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

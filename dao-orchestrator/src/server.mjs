@@ -5,6 +5,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
 
 import { createCapabilityService } from "./capabilities.mjs";
+import { postCoreMirrorEvent } from "./core-mirror.mjs";
 import { PHASES, readArtifact, writeArtifact } from "./lib.mjs";
 import { createRpcProviderRegistry } from "./rpc-providers.mjs";
 import * as phaseHandlers from "./phases.mjs";
@@ -162,6 +163,28 @@ const context = {
         uncertaintyCount: graph.uncertainties?.length ?? 0,
         now: Date.now(),
       }));
+      await postCoreMirrorEvent({
+        url: process.env.CORE_MIRROR_URL,
+        token: process.env.CORE_MIRROR_TOKEN,
+        event: {
+          eventType: "graph.snapshot.published",
+          scope: { kind: "run", id: run._id },
+          correlationId: `graph:${run._id}:${snapshotId}`,
+          payload: {
+            daoId: run.daoId,
+            runId: run._id,
+            snapshotId,
+            stage,
+            schemaVersion: graph.schemaVersion,
+            sourceRevisionHash: graph.sourceRevisionHash,
+            contentHash: artifact.contentHash,
+            artifactPath: artifact.relativePath,
+            nodeCount: graph.nodes.length,
+            edgeCount: graph.edges.length,
+            uncertaintyCount: graph.uncertainties?.length ?? 0,
+          },
+        },
+      }).catch((error) => console.error("Core graph publication mirror failed", error));
       return snapshotId;
     } catch (error) {
       await convex.mutation(api.knowledgeGraph.failSnapshot, {
