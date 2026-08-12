@@ -68,6 +68,34 @@ Expected active World: `qwatch.world.fabric-foundry@1`.
 
 Fabric Gateway `/health/ready` is intentionally not host-published. Check it from the gateway container and confirm `rootless: true`, the dedicated root, and resource policy. Correlate model activity with Core `agent_runs.tool_lineage` and `tool_runs`; never copy protected request/result objects or tokens into an incident ticket.
 
+## Protected deployments and recovery
+
+M6B makes the Core Plane, rather than the Fabric daemon, authoritative for reconstructable deployments. Declare a canonical `qwatch-fabric-deployment-v1` manifest through the authenticated internal Core route. Every declaration is pinned to an existing World and names its project, bounded services, and durable volumes. Volume registrations include a logical dataset ID, mount target, helper image, snapshot method, and optional source watermark.
+
+Capture only after the deployment is quiesced or its source watermark represents a consistent application-level boundary. Core asks the private gateway to export each unique image and registered volume, verifies and stores the bytes as content-addressed objects, then appends `fabric.snapshot.captured`. Image archives, volume registrations, and snapshots are immutable PostgreSQL records. The model-facing tool catalog does not expose the protected byte-transfer routes.
+
+The authenticated operator sequence is:
+
+~~~text
+POST /internal/core/fabric/deployments
+POST /internal/core/fabric/deployments/{deploymentId}/capture
+GET  /internal/core/fabric/deployments/{deploymentId}
+POST /internal/core/fabric/deployments/{deploymentId}/reconstruct
+~~~
+
+Reconstruction refuses a deployment with no protected image or any registered volume without a snapshot. It loads the protected images, restores every volume through a disposable helper, reconciles the exact pinned manifest, and only then appends `fabric.deployment.reconstructed`. The restore helper has no network, drops all capabilities, enables `no-new-privileges`, and mounts only the named target volume. Its disposable root filesystem must be writable because Docker's archive API rejects extraction through a read-only root even when the archive lands on a writable volume mount; the reconstructed workload itself retains a read-only root.
+
+For a total-loss drill, first record the exact deployment ID, World, manifest hash, image/archive hashes, volume snapshot hashes, service identities, and application-level byte checksums. Resolve and list the inner Fabric resources before deletion. Delete only those explicit inner containers, images, volumes, and managed networks; do not delete the Fabric daemon, Core database, Core object volume, registry rows, or recovery events. Confirm the inner inventory is empty and public readiness still reflects healthy Core. Invoke reconstruction, then verify:
+
+- the same World revision and deployment manifest hash;
+- the same service/project/volume identities;
+- exact application-level durable-data checksums;
+- least-privilege workload settings;
+- an ordered declared/captured/reconstructed Core event trail; and
+- unchanged protected object IDs and byte hashes.
+
+A missing `fabric.deployment.reconstructed` event means the attempt did not complete and must not be treated as success. Re-running reconstruction is idempotent for the same immutable bundle.
+
 ## Rollback
 
-Atomically reactivate `qwatch.world.tool-gateway@1`, let M6A AgentRuns drain, and disable the Fabric bindings. Restore the M5 World Router image if necessary. Fabric containers/images/networks may then be removed, but retain `fabric-daemon-data` until M6B protected snapshots are proven. Core objects, events, catalogs, AgentRuns, ToolRuns, active-pointer history, legacy adapter, and Convex data are unchanged and must not be deleted.
+Atomically reactivate `qwatch.world.tool-gateway@1`, let Fabric AgentRuns drain, and disable the Fabric bindings. Restore the M5 World Router image if necessary. Fabric containers/images/networks/volumes may then be removed only after every durable deployment has a verified protected capture. Retain Core objects, Fabric recovery registry rows, events, catalogs, AgentRuns, ToolRuns, active-pointer history, legacy adapter, and Convex data; these are the reconstruction authority and must not be deleted.

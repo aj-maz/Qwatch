@@ -10,6 +10,7 @@ import { listRecoverableAgentRuns, recordAgentRunUpdate } from "../src/agent-run
 import { applyLegacyConvexImportPlan, buildLegacyConvexImportPlan, getPostgresLegacyProjection } from "../src/legacy-convex-importer.mjs";
 import { EXPECTED_TABLES } from "../src/legacy-convex-contract.mjs";
 import { applyLegacyFilesAndResources, buildLegacyFilesystemImportPlan, buildRpcResourceMigrationPlan, resolveLegacyFile } from "../src/legacy-files-resources.mjs";
+import { PostgresFabricRecoveryRegistry } from "../src/fabric-recovery.mjs";
 import { compareLegacyProjections, publishShadowMutation, readPostgresShadowProjection, rebuildPostgresShadowProjection, recordProjectionComparison } from "../src/shadow-projection.mjs";
 import { WorldToolGateway } from "../src/world-tool-gateway.mjs";
 
@@ -57,6 +58,26 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
       toolCatalogVersion: `${toolCatalogId}@1`,
       createdAt,
     });
+    const recoveryRegistry = new PostgresFabricRecoveryRegistry({ pool: store.pool });
+    const deploymentId = `qwatch.fabric.postgres-${suffix}`;
+    const volumeId = `fabric-volume-${suffix}`;
+    const imageArchiveId = `fabric-image-${suffix}`;
+    const snapshotId = `fabric-snapshot-${suffix}`;
+    await recoveryRegistry.declareDeployment({ deploymentId, worldRevisionId, project: `postgres-${suffix}`, manifestObjectId: object.objectId, manifestHash: object.byteHash, declaredAt: createdAt });
+    await recoveryRegistry.registerImage({ imageArchiveId, deploymentId, image: "qwatch-fabric/postgres:v1", daemonImageId: "sha256:fixture", archiveObjectId: object.objectId, archiveHash: object.byteHash, size: object.size, capturedAt: createdAt });
+    await recoveryRegistry.registerVolume({ volumeId, deploymentId, datasetId: `qwatch.dataset.postgres-${suffix}`, qualifiedName: `qwatch-fabric-postgres-${suffix}-data`, mountTarget: "/data", helperImage: "qwatch-fabric/postgres:v1", snapshotMethod: "docker-volume-tar-v1", registeredAt: createdAt });
+    await recoveryRegistry.registerSnapshot({ snapshotId, volumeId, archiveObjectId: object.objectId, byteHash: object.byteHash, size: object.size, sourceWatermark: "fixture:1", capturedAt: createdAt });
+    const recoveryBundle = await recoveryRegistry.bundle(deploymentId);
+    assert.equal(recoveryBundle.images[0].archiveObjectId, object.objectId);
+    assert.equal(recoveryBundle.snapshots[0].byteHash, object.byteHash);
+    for (const [table, key, value] of [
+      ["fabric_deployments", "deployment_id", deploymentId],
+      ["fabric_image_archives", "image_archive_id", imageArchiveId],
+      ["fabric_volumes", "volume_id", volumeId],
+      ["fabric_snapshots", "snapshot_id", snapshotId],
+    ]) {
+      await assert.rejects(store.pool.query(`DELETE FROM qwatch_core.${table} WHERE ${key}=$1`, [value]), /immutable records cannot be updated or deleted/);
+    }
     const scope = { kind: "run", id: `run-${suffix}` };
     const pointer = await store.setActiveWorld({ scope, worldRevisionId, expectedCurrent: null, changedAt: createdAt });
     assert.equal(pointer.worldRevisionId, worldRevisionId);

@@ -16,6 +16,17 @@ async function readJson(request) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
 }
 
+async function readBytes(request, maxBytes = 128 * 1024 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error("Protected Fabric archive exceeds 128 MiB");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 function send(response, status, body) {
   response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   response.end(JSON.stringify(body));
@@ -34,8 +45,40 @@ export function createFabricGatewayServer({ fabricController, gatewayToken }) {
     const left = Buffer.from(supplied);
     const right = Buffer.from(expected);
     if (left.length !== right.length || !timingSafeEqual(left, right)) return send(response, 401, { error: "Unauthorized" });
-    if (request.method !== "POST" || request.url !== "/v1/tools/call") return send(response, 404, { error: "Not found" });
+    const url = new URL(request.url, "http://fabric-gateway.invalid");
     try {
+      if (request.method === "POST" && url.pathname === "/v1/protected/images/export") {
+        const input = await readJson(request);
+        const archive = await fabricController.docker.exportImage(input.image);
+        response.writeHead(200, { "content-type": "application/vnd.docker.image.rootfs.diff.tar", "content-length": archive.bytes.length, "cache-control": "no-store", "x-qwatch-image-id": archive.imageId ?? "" });
+        response.end(archive.bytes);
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/images/import") {
+        const bytes = await readBytes(request);
+        const result = await fabricController.docker.importImage(bytes);
+        return send(response, 200, { importedBytes: bytes.length, daemonResult: result.slice(0, 1000) });
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/volumes/export") {
+        const input = await readJson(request);
+        const bytes = await fabricController.docker.exportVolume({ volume: input.volume, image: input.image });
+        response.writeHead(200, { "content-type": "application/x-tar", "content-length": bytes.length, "cache-control": "no-store" });
+        response.end(bytes);
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/volumes/import") {
+        const volume = url.searchParams.get("volume");
+        const image = url.searchParams.get("image");
+        if (!/^qwatch-fabric-[a-z0-9_-]{1,190}$/.test(volume ?? "") || typeof image !== "string" || !image.startsWith("qwatch-fabric/")) throw new Error("Invalid protected volume restore target");
+        const bytes = await readBytes(request);
+        const result = await fabricController.docker.importVolume({ volume, image, bytes, labels: { "qwatch.fabric.managed": "true", "qwatch.fabric.recovered": "true" } });
+        return send(response, 200, result);
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/stacks/reconcile") {
+        const input = await readJson(request);
+        return send(response, 200, await fabricController.reconcileStack(input.manifest));
+      }
+      if (request.method !== "POST" || url.pathname !== "/v1/tools/call") return send(response, 404, { error: "Not found" });
       const input = await readJson(request);
       if (typeof input.toolRunId !== "string" || !/^tool-run-[0-9a-f-]{36}$/i.test(input.toolRunId)) throw new Error("Invalid toolRunId");
       if (input.credentialScope?.capabilityId !== "qwatch.fabric.foundry" || input.credentialScope?.agentRunId === undefined || input.credentialScope?.worldRevisionId === undefined) throw new Error("Invalid Fabric credential scope");

@@ -32,3 +32,29 @@ test("rejects unscoped and malformed calls before controller dispatch", async ()
     assert.match((await response.json()).error, /toolRunId/);
   });
 });
+
+test("streams protected image and volume archives only to authenticated Core", async () => {
+  const calls = [];
+  const controller = {
+    docker: {
+      async exportImage(image) { calls.push(["exportImage", image]); return { bytes: Buffer.from("image-archive"), imageId: "sha256:fixture" }; },
+      async importImage(bytes) { calls.push(["importImage", bytes.toString("utf8")]); return "loaded"; },
+      async exportVolume(input) { calls.push(["exportVolume", input]); return Buffer.from("volume-archive"); },
+      async importVolume(input) { calls.push(["importVolume", input.volume, input.image, input.bytes.toString("utf8")]); return { volume: input.volume, restoredBytes: input.bytes.length }; },
+    },
+    async status() { return { ok: true }; },
+    async reconcileStack(manifest) { calls.push(["reconcile", manifest.project]); return { project: manifest.project, deployments: [] }; },
+  };
+  await withServer(controller, async (url) => {
+    const headers = { authorization: "Bearer fixture-token", "content-type": "application/json" };
+    const image = await fetch(`${url}/v1/protected/images/export`, { method: "POST", headers, body: JSON.stringify({ image: "qwatch-fabric/fixture:v1" }) });
+    assert.equal(image.headers.get("x-qwatch-image-id"), "sha256:fixture");
+    assert.equal(Buffer.from(await image.arrayBuffer()).toString("utf8"), "image-archive");
+    assert.equal((await fetch(`${url}/v1/protected/images/import`, { method: "POST", headers: { authorization: "Bearer fixture-token", "content-type": "application/x-tar" }, body: Buffer.from("image-archive") })).status, 200);
+    const volume = await fetch(`${url}/v1/protected/volumes/export`, { method: "POST", headers, body: JSON.stringify({ volume: "qwatch-fabric-fixture-data", image: "qwatch-fabric/fixture:v1" }) });
+    assert.equal(Buffer.from(await volume.arrayBuffer()).toString("utf8"), "volume-archive");
+    assert.equal((await fetch(`${url}/v1/protected/volumes/import?volume=qwatch-fabric-fixture-data&image=qwatch-fabric%2Ffixture%3Av1`, { method: "POST", headers: { authorization: "Bearer fixture-token", "content-type": "application/x-tar" }, body: Buffer.from("volume-archive") })).status, 200);
+    assert.equal((await fetch(`${url}/v1/protected/stacks/reconcile`, { method: "POST", headers, body: JSON.stringify({ manifest: { project: "fixture", services: [] } }) })).status, 200);
+  });
+  assert.deepEqual(calls, [["exportImage", "qwatch-fabric/fixture:v1"], ["importImage", "image-archive"], ["exportVolume", { volume: "qwatch-fabric-fixture-data", image: "qwatch-fabric/fixture:v1" }], ["importVolume", "qwatch-fabric-fixture-data", "qwatch-fabric/fixture:v1", "volume-archive"], ["reconcile", "fixture"]]);
+});

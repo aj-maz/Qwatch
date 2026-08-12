@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 const REQUEST_TIMEOUT_MS = 30_000;
 
 function encodeFilters(filters) {
@@ -11,8 +13,9 @@ export class DockerEngineClient {
     this.fetchImpl = fetchImpl;
   }
 
-  async request(method, pathname, { body, headers = {}, timeoutMs = REQUEST_TIMEOUT_MS, allowNotFound = false, text = false } = {}) {
+  async request(method, pathname, { body, headers = {}, timeoutMs = REQUEST_TIMEOUT_MS, allowNotFound = false, text = false, buffer = false } = {}) {
     const response = await this.fetchImpl(`${this.baseUrl}${pathname}`, { method, body, headers, signal: AbortSignal.timeout(timeoutMs) });
+    if (buffer && response.ok) return Buffer.from(await response.arrayBuffer());
     const raw = await response.text();
     if (allowNotFound && response.status === 404) return null;
     if (!response.ok) {
@@ -39,6 +42,21 @@ export class DockerEngineClient {
     return { image, imageId, steps: messages.filter((message) => message.stream).length };
   }
 
+  async inspectImage(image) {
+    return await this.request("GET", `/images/${encodeURIComponent(image)}/json`, { allowNotFound: true });
+  }
+
+  async exportImage(image) {
+    const metadata = await this.inspectImage(image);
+    if (!metadata) throw new Error(`Fabric image is missing: ${image}`);
+    const bytes = await this.request("GET", `/images/${encodeURIComponent(image)}/get`, { timeoutMs: 15 * 60_000, buffer: true });
+    return { bytes, imageId: metadata.Id ?? null };
+  }
+
+  async importImage(bytes) {
+    return await this.request("POST", "/images/load?quiet=1", { body: bytes, headers: { "content-type": "application/x-tar" }, timeoutMs: 15 * 60_000, text: true });
+  }
+
   async inspectNetwork(name) {
     return await this.request("GET", `/networks/${encodeURIComponent(name)}`, { allowNotFound: true });
   }
@@ -57,6 +75,45 @@ export class DockerEngineClient {
 
   async createVolume(name, labels) {
     return await this.request("POST", "/volumes/create", { body: JSON.stringify({ Name: name, Driver: "local", Labels: labels }), headers: { "content-type": "application/json" } });
+  }
+
+  async exportVolume({ volume, image }) {
+    if (!await this.inspectVolume(volume)) throw new Error(`Fabric volume is missing: ${volume}`);
+    if (!await this.inspectImage(image)) throw new Error(`Fabric helper image is missing: ${image}`);
+    const name = `qwatch-snapshot-${randomUUID()}`;
+    const created = await this.createContainer(name, {
+      Image: image,
+      Cmd: ["true"],
+      Labels: { "qwatch.fabric.protected-operation": "volume-export" },
+      HostConfig: { NetworkMode: "none", ReadonlyRootfs: true, CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges"], Mounts: [{ Type: "volume", Source: volume, Target: "/snapshot", ReadOnly: true }] },
+    });
+    try {
+      return await this.request("GET", `/containers/${encodeURIComponent(created.Id)}/archive?path=${encodeURIComponent("/snapshot")}`, { timeoutMs: 15 * 60_000, buffer: true });
+    } finally {
+      await this.removeContainer(created.Id);
+    }
+  }
+
+  async importVolume({ volume, image, bytes, labels = {} }) {
+    if (!await this.inspectImage(image)) throw new Error(`Fabric helper image is missing: ${image}`);
+    if (!await this.inspectVolume(volume)) await this.createVolume(volume, labels);
+    const name = `qwatch-restore-${randomUUID()}`;
+    const created = await this.createContainer(name, {
+      Image: image,
+      Cmd: ["true"],
+      Labels: { "qwatch.fabric.protected-operation": "volume-import" },
+      // Docker's archive API rejects extraction when the container rootfs is
+      // read-only, even when every archive entry lands on a writable volume
+      // mount. The helper is disposable and remains networkless,
+      // capability-free, no-new-privileges, and limited to this named volume.
+      HostConfig: { NetworkMode: "none", ReadonlyRootfs: false, CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges"], Mounts: [{ Type: "volume", Source: volume, Target: "/snapshot", ReadOnly: false }] },
+    });
+    try {
+      await this.request("PUT", `/containers/${encodeURIComponent(created.Id)}/archive?path=${encodeURIComponent("/")}`, { body: bytes, headers: { "content-type": "application/x-tar" }, timeoutMs: 15 * 60_000 });
+      return { volume, restoredBytes: bytes.length };
+    } finally {
+      await this.removeContainer(created.Id);
+    }
   }
 
   async inspectContainer(name) {

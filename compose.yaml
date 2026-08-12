@@ -149,6 +149,7 @@ services:
       LEGACY_CAPABILITY_URL: http://dao-orchestrator:4700/internal/capabilities/call
       FABRIC_GATEWAY_TOKEN: qwatch-local-fabric-gateway
       FABRIC_GATEWAY_URL: http://fabric-gateway:4800/v1/tools/call
+      FABRIC_PROTECTED_URL: http://fabric-gateway:4800/v1/protected
       PORT: "4400"
     depends_on:
       core-postgres:

@@ -2,6 +2,7 @@ import { bootstrapAgentProfiles } from "./bootstrap-agent-profiles.mjs";
 import { bootstrapFabricFoundry } from "./bootstrap-fabric-foundry.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
 import { bootstrapToolCatalog } from "./bootstrap-tool-catalog.mjs";
+import { FabricProtectedClient, FabricRecoveryService } from "./fabric-recovery.mjs";
 import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
 import { createFabricCapabilityAdapter, createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
@@ -22,6 +23,7 @@ await bootstrapFabricFoundry(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
+const fabricRecovery = new FabricRecoveryService({ store, fabricClient: new FabricProtectedClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN }) });
 const toolGateway = new WorldToolGateway({
   store,
   downstreamCall: async (input) => input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
@@ -32,6 +34,7 @@ const router = createWorldRouter({
   upstreamUrl,
   mirrorToken: process.env.CORE_MIRROR_TOKEN,
   toolGateway,
+  fabricRecovery,
   onMirrorError(error) {
     console.error("World Router mirror error", error);
   },

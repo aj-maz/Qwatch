@@ -260,3 +260,27 @@ test("authenticates World-pinned tool catalogs and compatibility calls", async (
   assert.deepEqual(await invocation.json(), { toolRunId: "tool-run-fixture", capability: "run_get_context", status: "completed", startedAt: 1, completedAt: 2, result: { ok: true } });
   assert.deepEqual(calls, [{ kind: "catalog", agentRunId: "agent-run-fixture" }, { kind: "call", agentRunId: "agent-run-fixture", name: "run_get_context", arguments: { runId: "run-fixture" } }]);
 });
+
+test("authenticates protected Fabric declaration, capture, inspection, and reconstruction", async () => {
+  const upstream = createServer((_request, response) => response.end("unused"));
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const calls = [];
+  const fabricRecovery = {
+    async declare(manifest) { calls.push(["declare", manifest.deploymentId]); return { deployment: { deploymentId: manifest.deploymentId } }; },
+    async capture(id) { calls.push(["capture", id]); return { deploymentId: id, snapshots: [] }; },
+    async inspect(id) { calls.push(["inspect", id]); return { deployment: { deploymentId: id }, images: [], volumes: [], snapshots: [] }; },
+    async reconstruct(id) { calls.push(["reconstruct", id]); return { deploymentId: id, restoredImages: 1, restoredVolumes: 1 }; },
+  };
+  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), mirrorToken: "fabric-token", fabricRecovery });
+  const routerUrl = await listen(router.server);
+  assert.equal((await fetch(`${routerUrl}/internal/core/fabric/deployments/recovery.fixture`)).status, 401);
+  const declared = await fetch(`${routerUrl}/internal/core/fabric/deployments`, { method: "POST", headers: { authorization: "Bearer fabric-token", "content-type": "application/json" }, body: JSON.stringify({ deploymentId: "recovery.fixture" }) });
+  assert.equal(declared.status, 201);
+  assert.equal((await declared.json()).deployment.deploymentId, "recovery.fixture");
+  assert.equal((await fetch(`${routerUrl}/internal/core/fabric/deployments/recovery.fixture/capture`, { method: "POST", headers: { authorization: "Bearer fabric-token" } })).status, 201);
+  assert.equal((await fetch(`${routerUrl}/internal/core/fabric/deployments/recovery.fixture`, { headers: { authorization: "Bearer fabric-token" } })).status, 200);
+  const reconstructed = await fetch(`${routerUrl}/internal/core/fabric/deployments/recovery.fixture/reconstruct`, { method: "POST", headers: { authorization: "Bearer fabric-token" } });
+  assert.deepEqual(await reconstructed.json(), { deploymentId: "recovery.fixture", restoredImages: 1, restoredVolumes: 1 });
+  assert.deepEqual(calls, [["declare", "recovery.fixture"], ["capture", "recovery.fixture"], ["inspect", "recovery.fixture"], ["reconstruct", "recovery.fixture"]]);
+});

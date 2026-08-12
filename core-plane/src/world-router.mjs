@@ -175,7 +175,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null, fabricRecovery = null }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -306,6 +306,35 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
         const status = /required|not found|not exposed|mismatch|must be|not allowed|minimum|maximum|maxItems|running AgentRun|Invalid/.test(error?.message ?? "") ? 400 : 502;
         response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
         response.end(JSON.stringify({ error: error.message || "World tool call failed" }));
+      }
+      return;
+    }
+
+    const fabricDeploymentMatch = internalUrl.pathname.match(/^\/internal\/core\/fabric\/deployments\/([^/]+)$/);
+    const fabricActionMatch = internalUrl.pathname.match(/^\/internal\/core\/fabric\/deployments\/([^/]+)\/(capture|reconstruct)$/);
+    if ((request.method === "POST" && internalUrl.pathname === "/internal/core/fabric/deployments") || (request.method === "GET" && fabricDeploymentMatch) || (request.method === "POST" && fabricActionMatch)) {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      if (!fabricRecovery) {
+        response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Fabric recovery registry unavailable" }));
+        return;
+      }
+      try {
+        let result;
+        if (internalUrl.pathname === "/internal/core/fabric/deployments") result = await fabricRecovery.declare(JSON.parse((await collectRequest(request)).toString("utf8")));
+        else if (fabricActionMatch?.[2] === "capture") result = await fabricRecovery.capture(decodeURIComponent(fabricActionMatch[1]));
+        else if (fabricActionMatch?.[2] === "reconstruct") result = await fabricRecovery.reconstruct(decodeURIComponent(fabricActionMatch[1]));
+        else result = await fabricRecovery.inspect(decodeURIComponent(fabricDeploymentMatch[1]));
+        response.writeHead(request.method === "POST" ? 201 : 200, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify(result));
+      } catch (error) {
+        const status = /required|Invalid|not allowed|Unknown|Conflicting|missing|unsnapshotted|bounded/.test(error?.message ?? "") ? 400 : 502;
+        response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: error.message || "Fabric recovery operation failed" }));
       }
       return;
     }

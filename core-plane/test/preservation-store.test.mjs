@@ -118,4 +118,10 @@ test("declares immutable PostgreSQL records with non-null logical scope keys", a
   const toolGatewayMigration = await readFile(new URL("../migrations/007_world_tool_gateway.sql", import.meta.url), "utf8");
   assert.match(toolGatewayMigration, /CREATE TABLE qwatch_core\.tool_runs/);
   assert.match(toolGatewayMigration, /tool run identity and pinning are immutable/);
+  const fabricRecoveryMigration = await readFile(new URL("../migrations/008_fabric_recovery_registry.sql", import.meta.url), "utf8");
+  assert.match(fabricRecoveryMigration, /CREATE TABLE qwatch_core\.fabric_deployments/);
+  assert.match(fabricRecoveryMigration, /CREATE TABLE qwatch_core\.fabric_image_archives/);
+  assert.match(fabricRecoveryMigration, /CREATE TABLE qwatch_core\.fabric_volumes/);
+  assert.match(fabricRecoveryMigration, /CREATE TABLE qwatch_core\.fabric_snapshots/);
+  assert.equal((fabricRecoveryMigration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 4);
 });
