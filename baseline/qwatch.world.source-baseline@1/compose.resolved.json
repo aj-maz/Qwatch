@@ -1,0 +1,495 @@
+{
+  "name": "qwatch",
+  "networks": {
+    "default": {
+      "ipam": {},
+      "name": "qwatch_default"
+    },
+    "repo-runner-net": {
+      "ipam": {},
+      "name": "qwatch_repo-runner-net"
+    }
+  },
+  "services": {
+    "agent-api": {
+      "build": {
+        "context": ".",
+        "dockerfile": "agent-api/Dockerfile"
+      },
+      "command": null,
+      "depends_on": {
+        "convex-backend": {
+          "condition": "service_healthy",
+          "required": true
+        },
+        "dao-orchestrator": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "CODEX_HOME": "/codex-home",
+        "CONVEX_URL": "http://convex-backend:3210",
+        "DAO_CAPABILITY_TOKEN": "qwatch-local-readonly-capabilities",
+        "DAO_CAPABILITY_URL": "http://dao-orchestrator:4700/internal/capabilities/call",
+        "DAO_SERVICE_TOKEN": "qwatch-local-dao-service",
+        "GITHUB_TOKEN": "",
+        "INTERNAL_AGENT_TOKEN": "qwatch-local-internal-agent",
+        "PORT": "4500",
+        "QWATCH_CONTEXT_TURN_LIMIT": "8",
+        "QWATCH_WEB_SEARCH_ENABLED": "true"
+      },
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 20,
+        "start_period": "10s",
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4500/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "timeout": "3s"
+      },
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "4500",
+          "target": 4500
+        }
+      ],
+      "restart": "unless-stopped",
+      "volumes": [
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "source": "./agent-api/src",
+          "target": "/srv/src",
+          "type": "bind"
+        },
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "read_only": true,
+          "source": "./dashboard",
+          "target": "/dashboard",
+          "type": "bind"
+        },
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "read_only": true,
+          "source": "./convex/_generated",
+          "target": "/srv/convex/_generated",
+          "type": "bind"
+        },
+        {
+          "source": "codex-home",
+          "target": "/codex-home",
+          "type": "volume",
+          "volume": {}
+        },
+        {
+          "read_only": true,
+          "source": "repo-work",
+          "target": "/dao-workspaces",
+          "type": "volume",
+          "volume": {}
+        },
+        {
+          "read_only": true,
+          "source": "analysis-data",
+          "target": "/dao-analysis",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    },
+    "app": {
+      "build": {
+        "context": ".",
+        "dockerfile": "Dockerfile"
+      },
+      "command": null,
+      "depends_on": {
+        "agent-api": {
+          "condition": "service_healthy",
+          "required": true
+        },
+        "convex-init": {
+          "condition": "service_completed_successfully",
+          "required": true
+        },
+        "dao-orchestrator": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "CHOKIDAR_USEPOLLING": "true",
+        "CONVEX_SELF_HOSTED_URL": "http://convex-backend:3210",
+        "CONVEX_TMPDIR": "/app/.convex-tmp",
+        "DAO_SERVICE_TOKEN": "qwatch-local-dao-service",
+        "VITE_CONVEX_URL": "http://localhost:33210"
+      },
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "5475",
+          "target": 5475
+        }
+      ],
+      "restart": "unless-stopped",
+      "volumes": [
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "source": ".",
+          "target": "/app",
+          "type": "bind"
+        },
+        {
+          "source": "node-modules",
+          "target": "/app/node_modules",
+          "type": "volume",
+          "volume": {}
+        },
+        {
+          "read_only": true,
+          "source": "convex-config",
+          "target": "/convex-config",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    },
+    "convex-backend": {
+      "command": null,
+      "depends_on": {
+        "postgres": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "CONVEX_CLOUD_ORIGIN": "http://localhost:33210",
+        "CONVEX_SITE_ORIGIN": "http://localhost:33211",
+        "DISABLE_BEACON": "1",
+        "DO_NOT_REQUIRE_SSL": "1",
+        "INSTANCE_NAME": "convex-self-hosted",
+        "INSTANCE_SECRET": "7177617463682d6c6f63616c2d646576656c6f706d656e742d73656372657421",
+        "POSTGRES_URL": "postgresql://convex:convex-local-only@postgres:5432"
+      },
+      "healthcheck": {
+        "interval": "3s",
+        "retries": 30,
+        "start_period": "10s",
+        "test": [
+          "CMD",
+          "curl",
+          "-f",
+          "http://localhost:3210/version"
+        ],
+        "timeout": "3s"
+      },
+      "image": "ghcr.io/get-convex/convex-backend:latest",
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "33210",
+          "target": 3210
+        },
+        {
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "33211",
+          "target": 3211
+        }
+      ],
+      "restart": "unless-stopped",
+      "stop_grace_period": "10s",
+      "stop_signal": "SIGINT",
+      "volumes": [
+        {
+          "source": "convex-data",
+          "target": "/convex/data",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    },
+    "convex-dashboard": {
+      "command": null,
+      "depends_on": {
+        "convex-backend": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "NEXT_PUBLIC_DEPLOYMENT_URL": "http://localhost:33210"
+      },
+      "image": "ghcr.io/get-convex/convex-dashboard:latest",
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "6791",
+          "target": 6791
+        }
+      ],
+      "restart": "unless-stopped",
+      "stop_grace_period": "10s",
+      "stop_signal": "SIGINT"
+    },
+    "convex-init": {
+      "command": [
+        "umask 077; ./generate_admin_key.sh > /convex-config/admin-key"
+      ],
+      "depends_on": {
+        "convex-backend": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "entrypoint": [
+        "/bin/bash",
+        "-c"
+      ],
+      "environment": {
+        "INSTANCE_NAME": "convex-self-hosted",
+        "INSTANCE_SECRET": "7177617463682d6c6f63616c2d646576656c6f706d656e742d73656372657421"
+      },
+      "image": "ghcr.io/get-convex/convex-backend:latest",
+      "networks": {
+        "default": null
+      },
+      "restart": "no",
+      "volumes": [
+        {
+          "source": "convex-config",
+          "target": "/convex-config",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    },
+    "dao-orchestrator": {
+      "build": {
+        "context": ".",
+        "dockerfile": "dao-orchestrator/Dockerfile"
+      },
+      "command": null,
+      "depends_on": {
+        "convex-backend": {
+          "condition": "service_healthy",
+          "required": true
+        },
+        "repo-runner": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "AGENT_API_URL": "http://agent-api:4500",
+        "CONVEX_URL": "http://convex-backend:3210",
+        "DAO_CAPABILITY_TOKEN": "qwatch-local-readonly-capabilities",
+        "DAO_SERVICE_TOKEN": "qwatch-local-dao-service",
+        "INTERNAL_AGENT_TOKEN": "qwatch-local-internal-agent",
+        "MAX_CONCURRENT_RUNS": "4",
+        "PORT": "4700",
+        "REPO_RUNNER_URL": "http://repo-runner:4600",
+        "RPC_DISCOVERY_ENABLED": "true",
+        "RPC_URLS_JSON": "{}",
+        "RUNNER_TOKEN": "qwatch-local-repo-runner"
+      },
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 20,
+        "start_period": "10s",
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4700/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "timeout": "3s"
+      },
+      "networks": {
+        "default": null,
+        "repo-runner-net": null
+      },
+      "restart": "unless-stopped",
+      "volumes": [
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "read_only": true,
+          "source": "./dao-orchestrator/src",
+          "target": "/srv/src",
+          "type": "bind"
+        },
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "read_only": true,
+          "source": "./convex/_generated",
+          "target": "/srv/convex/_generated",
+          "type": "bind"
+        },
+        {
+          "source": "analysis-data",
+          "target": "/analysis",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    },
+    "postgres": {
+      "command": null,
+      "entrypoint": null,
+      "environment": {
+        "POSTGRES_DB": "convex_self_hosted",
+        "POSTGRES_PASSWORD": "convex-local-only",
+        "POSTGRES_USER": "convex"
+      },
+      "healthcheck": {
+        "interval": "3s",
+        "retries": 20,
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -U convex -d convex_self_hosted"
+        ],
+        "timeout": "3s"
+      },
+      "image": "postgres:17-alpine",
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "5433",
+          "target": 5432
+        }
+      ],
+      "restart": "unless-stopped",
+      "volumes": [
+        {
+          "source": "postgres-data",
+          "target": "/var/lib/postgresql/data",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    },
+    "repo-runner": {
+      "build": {
+        "context": ".",
+        "dockerfile": "repo-runner/Dockerfile"
+      },
+      "cap_drop": [
+        "ALL"
+      ],
+      "command": null,
+      "cpus": 2,
+      "entrypoint": null,
+      "environment": {
+        "PORT": "4600",
+        "RUNNER_TOKEN": "qwatch-local-repo-runner"
+      },
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 20,
+        "start_period": "10s",
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4600/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "timeout": "3s"
+      },
+      "mem_limit": "2147483648",
+      "networks": {
+        "repo-runner-net": null
+      },
+      "pids_limit": 256,
+      "read_only": true,
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "tmpfs": [
+        "/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777"
+      ],
+      "volumes": [
+        {
+          "bind": {
+            "create_host_path": true
+          },
+          "read_only": true,
+          "source": "./repo-runner/src",
+          "target": "/srv/src",
+          "type": "bind"
+        },
+        {
+          "source": "repo-work",
+          "target": "/work",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    }
+  },
+  "volumes": {
+    "analysis-data": {
+      "name": "qwatch_analysis-data"
+    },
+    "codex-home": {
+      "name": "qwatch_codex-home"
+    },
+    "convex-config": {
+      "name": "qwatch_convex-config"
+    },
+    "convex-data": {
+      "name": "qwatch_convex-data"
+    },
+    "node-modules": {
+      "name": "qwatch_node-modules"
+    },
+    "postgres-data": {
+      "name": "qwatch_postgres-data"
+    },
+    "repo-work": {
+      "name": "qwatch_repo-work"
+    }
+  }
+}

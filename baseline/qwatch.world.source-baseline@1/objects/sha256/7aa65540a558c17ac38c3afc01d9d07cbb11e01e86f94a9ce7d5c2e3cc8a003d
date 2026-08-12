@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  codexProgressEvent,
+  codexLaunchArgs,
+  DAO_INTERNET_RESEARCH_POLICY,
+  recoverableThreadErrorKind,
+  runWithThreadRecovery,
+} from "../src/codex-app-server.mjs";
+
+test("turn notifications expose readable summaries and bounded tool activity", () => {
+  assert.deepEqual(
+    codexProgressEvent({
+      method: "item/reasoning/summaryTextDelta",
+      params: { itemId: "reason-1", summaryIndex: 0, delta: "Checking the verified contracts" },
+    }),
+    {
+      id: "reasoning:reason-1:0",
+      kind: "reasoning",
+      label: "Reasoning summary",
+      delta: "Checking the verified contracts",
+      status: "running",
+    },
+  );
+  assert.deepEqual(
+    codexProgressEvent({
+      method: "item/started",
+      params: { item: { id: "tool-1", type: "mcpToolCall", server: "qwatch_dao", tool: "knowledge_graph_query" } },
+    }),
+    {
+      id: "item:tool-1",
+      kind: "tool",
+      label: "Using an investigation tool",
+      detail: "qwatch_dao · Knowledge Graph Query",
+      status: "running",
+    },
+  );
+});
+
+test("raw reasoning and command output are never forwarded as progress", () => {
+  assert.equal(codexProgressEvent({ method: "item/reasoning/textDelta", params: { delta: "private" } }), null);
+  assert.equal(codexProgressEvent({ method: "item/commandExecution/outputDelta", params: { delta: "secret output" } }), null);
+});
+
+test("enables native live web search for the investigator by default", () => {
+  const args = codexLaunchArgs();
+  assert.equal(args.includes("--search"), true);
+  assert.equal(args.includes('tools.web_search={ context_size="high" }'), true);
+  assert.deepEqual(args.slice(0, 2), ["--disable", "code_mode_host"]);
+  assert.equal(
+    args.includes('features.code_mode.direct_only_tool_namespaces=["qwatch_dao","mcp__qwatch_dao"]'),
+    true,
+  );
+  assert.equal(args.includes('mcp_servers.qwatch_dao.default_tools_approval_mode="approve"'), true);
+  assert.equal(args.at(-2), "app-server");
+  assert.equal(args.at(-1), "--stdio");
+});
+
+test("can disable web search without weakening the read-only sandbox", () => {
+  const args = codexLaunchArgs({ webSearchEnabled: false });
+  assert.equal(args.includes("--search"), false);
+  assert.equal(args.includes('web_search="disabled"'), true);
+});
+
+test("research policy requires provenance and protects sensitive data", () => {
+  assert.match(DAO_INTERNET_RESEARCH_POLICY, /primary and official sources/);
+  assert.match(DAO_INTERNET_RESEARCH_POLICY, /Never put secrets/);
+  assert.match(DAO_INTERNET_RESEARCH_POLICY, /Cite direct source URLs/);
+  assert.match(DAO_INTERNET_RESEARCH_POLICY, /never replaces deterministic repository pinning/);
+});
+
+test("classifies Codex context exhaustion as recoverable", () => {
+  assert.equal(
+    recoverableThreadErrorKind(new Error("Codex ran out of room in the model's context window. Start a new thread.")),
+    "context_exhausted",
+  );
+  assert.equal(recoverableThreadErrorKind(new Error("thread not found")), "thread_not_found");
+  assert.equal(recoverableThreadErrorKind(new Error("RPC request failed")), null);
+});
+
+test("retries a persisted task exactly once with a fresh task", async () => {
+  const starts = [];
+  const turns = [];
+  const result = await runWithThreadRecovery({
+    threadId: "old-thread",
+    startThread: async () => {
+      starts.push("start");
+      return "fresh-thread";
+    },
+    runTurn: async (threadId, state) => {
+      turns.push({ threadId, ...state });
+      if (threadId === "old-thread") throw new Error("Codex ran out of room in the model's context window");
+      return "recovered answer";
+    },
+  });
+  assert.deepEqual(starts, ["start"]);
+  assert.equal(result.threadId, "fresh-thread");
+  assert.equal(result.reply, "recovered answer");
+  assert.equal(result.contextRecovered, true);
+  assert.equal(result.recoveryReason, "context_exhausted");
+  assert.deepEqual(turns.map(({ threadId, fresh }) => ({ threadId, fresh })), [
+    { threadId: "old-thread", fresh: false },
+    { threadId: "fresh-thread", fresh: true },
+  ]);
+});
+
+test("does not retry unrelated failures", async () => {
+  await assert.rejects(
+    runWithThreadRecovery({
+      threadId: "old-thread",
+      startThread: async () => "unused",
+      runTurn: async () => { throw new Error("RPC request failed"); },
+    }),
+    /RPC request failed/,
+  );
+});

@@ -1,0 +1,1647 @@
+{
+  "bundleHash": "sha256:80eaf3df68f35243a37e7a156edc8d8057cf48adbcb6b650c771cd3833b0921b",
+  "composeObjectId": "sha256:55fd254c7bb0d8189410bfb1b9e9a331e0fa9042d3a38125710eeb284e3afe9d",
+  "gitTree": "188adfe6ef7a01f873c4e9109f18b56aac1e809e",
+  "inventories": {
+    "agentProfileSources": [
+      "agent-api/src/codex-app-server.mjs",
+      "agent-api/src/conversation-memory.mjs",
+      "agent-api/src/conversation-scope.mjs",
+      "agent-api/src/dao-tools-mcp.mjs",
+      "agent-api/src/dashboard-dsl.mjs",
+      "agent-api/src/github-organization.mjs",
+      "agent-api/src/rpc-redaction.mjs",
+      "agent-api/src/server.mjs",
+      "dao-orchestrator/src/phases.mjs"
+    ],
+    "capabilities": {
+      "internalAliases": [
+        "deployment_extract",
+        "repository_facts",
+        "workspace_intake"
+      ],
+      "publicAliases": [
+        "run_get_context",
+        "rpc_provider_status",
+        "rpc_provider_register",
+        "rpc_provider_register_public",
+        "rpc_provider_forget",
+        "governance_proposal_read",
+        "repository_search",
+        "repository_read",
+        "artifact_read",
+        "evidence_repository_add",
+        "investigation_reverify",
+        "knowledge_graph_query",
+        "build_compile",
+        "analysis_slither"
+      ]
+    },
+    "convex": {
+      "functions": [
+        {
+          "kind": "mutation",
+          "module": "conversations",
+          "name": "create"
+        },
+        {
+          "kind": "query",
+          "module": "conversations",
+          "name": "get"
+        },
+        {
+          "kind": "query",
+          "module": "conversations",
+          "name": "list"
+        },
+        {
+          "kind": "mutation",
+          "module": "conversations",
+          "name": "recordTurn"
+        },
+        {
+          "kind": "mutation",
+          "module": "conversations",
+          "name": "setThread"
+        },
+        {
+          "kind": "mutation",
+          "module": "conversations",
+          "name": "storeCompaction"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "addArtifact"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "addEvent"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "addRepositories"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "addRepositoryAndCreateSuccessor"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "analyzeDao"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "bootstrapOrganization"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "cancel"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "claimNext"
+        },
+        {
+          "kind": "internalMutation",
+          "module": "daoRuns",
+          "name": "clearAll"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "complete"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "create"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "createDao"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "createForDao"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "createSuccessor"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "fail"
+        },
+        {
+          "kind": "query",
+          "module": "daoRuns",
+          "name": "get"
+        },
+        {
+          "kind": "query",
+          "module": "daoRuns",
+          "name": "getDao"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "heartbeat"
+        },
+        {
+          "kind": "query",
+          "module": "daoRuns",
+          "name": "list"
+        },
+        {
+          "kind": "query",
+          "module": "daoRuns",
+          "name": "listDaos"
+        },
+        {
+          "kind": "query",
+          "module": "daoRuns",
+          "name": "previousManifest"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "rebuildGraph"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "retry"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "setPhase"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "updateRun"
+        },
+        {
+          "kind": "mutation",
+          "module": "daoRuns",
+          "name": "updateSourcePins"
+        },
+        {
+          "kind": "mutation",
+          "module": "dashboards",
+          "name": "create"
+        },
+        {
+          "kind": "mutation",
+          "module": "dashboards",
+          "name": "dismissInputRequest"
+        },
+        {
+          "kind": "query",
+          "module": "dashboards",
+          "name": "getForRun"
+        },
+        {
+          "kind": "query",
+          "module": "dashboards",
+          "name": "listActiveLearnings"
+        },
+        {
+          "kind": "mutation",
+          "module": "dashboards",
+          "name": "recordFeedback"
+        },
+        {
+          "kind": "mutation",
+          "module": "dashboards",
+          "name": "reviewProposal"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "appendEdges"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "appendNodes"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "appendUncertainties"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "begin"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "complete"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "completeJob"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "explore"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "exploreDao"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "failJob"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "failSnapshot"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "getForDao"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "getForRun"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "getSummary"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "getSummaryForDao"
+        },
+        {
+          "kind": "query",
+          "module": "knowledgeGraph",
+          "name": "listJobs"
+        },
+        {
+          "kind": "mutation",
+          "module": "knowledgeGraph",
+          "name": "startJob"
+        },
+        {
+          "kind": "internalMutation",
+          "module": "messages",
+          "name": "clearAll"
+        },
+        {
+          "kind": "mutation",
+          "module": "messages",
+          "name": "insertAssistant"
+        },
+        {
+          "kind": "mutation",
+          "module": "messages",
+          "name": "insertUser"
+        },
+        {
+          "kind": "query",
+          "module": "messages",
+          "name": "list"
+        },
+        {
+          "kind": "mutation",
+          "module": "messages",
+          "name": "send"
+        },
+        {
+          "kind": "mutation",
+          "module": "rpcProviders",
+          "name": "clearStagedFingerprint"
+        },
+        {
+          "kind": "mutation",
+          "module": "rpcProviders",
+          "name": "consumeStaged"
+        },
+        {
+          "kind": "mutation",
+          "module": "rpcProviders",
+          "name": "forget"
+        },
+        {
+          "kind": "query",
+          "module": "rpcProviders",
+          "name": "listForRegistry"
+        },
+        {
+          "kind": "mutation",
+          "module": "rpcProviders",
+          "name": "stage"
+        },
+        {
+          "kind": "mutation",
+          "module": "rpcProviders",
+          "name": "upsert"
+        }
+      ],
+      "tables": [
+        "adminFeedbackEvents",
+        "adminInputRequests",
+        "artifacts",
+        "conversations",
+        "daoLearnings",
+        "daoRuns",
+        "daos",
+        "dashboards",
+        "evidenceSources",
+        "graphEdges",
+        "graphJobs",
+        "graphNodes",
+        "graphSnapshots",
+        "graphUncertainties",
+        "learningProposals",
+        "manifests",
+        "messages",
+        "rpcProviders",
+        "rpcSecretStaging",
+        "runEvents",
+        "runEvidenceSources",
+        "runPhases"
+      ]
+    },
+    "dashboardCatalog": {
+      "catalogVersion": "qwatch-dashboard-catalog-v1",
+      "components": [
+        "attention.queue",
+        "authority.exposure",
+        "changes.timeline",
+        "input.request.queue",
+        "verification.coverage"
+      ],
+      "datasets": [
+        "admin_input.open_requests",
+        "attention.list",
+        "authority.exposure",
+        "changes.material",
+        "verification.coverage"
+      ],
+      "feedbackCapabilities": [
+        "attention.acknowledge@1",
+        "attention.change_priority@1",
+        "attention.mark_expected@1",
+        "attention.resolve@1",
+        "change.classify@1",
+        "dashboard.block_preference@1",
+        "entity.identify_wallet@1"
+      ],
+      "schemaVersion": "qwatch-dashboard-v1"
+    },
+    "images": [
+      {
+        "configuredDigest": null,
+        "reference": "qwatch-agent-api",
+        "service": "agent-api",
+        "source": "build"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "qwatch-app",
+        "service": "app",
+        "source": "build"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "ghcr.io/get-convex/convex-backend:latest",
+        "service": "convex-backend",
+        "source": "image"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "ghcr.io/get-convex/convex-dashboard:latest",
+        "service": "convex-dashboard",
+        "source": "image"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "ghcr.io/get-convex/convex-backend:latest",
+        "service": "convex-init",
+        "source": "image"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "qwatch-dao-orchestrator",
+        "service": "dao-orchestrator",
+        "source": "build"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "postgres:17-alpine",
+        "service": "postgres",
+        "source": "image"
+      },
+      {
+        "configuredDigest": null,
+        "reference": "qwatch-repo-runner",
+        "service": "repo-runner",
+        "source": "build"
+      }
+    ],
+    "phaseOrder": [
+      "intake",
+      "graph",
+      "extraction",
+      "resolution",
+      "matching",
+      "facts",
+      "interpretation",
+      "assembly"
+    ]
+  },
+  "objects": [
+    {
+      "byteHash": "c65e36127c7438bfdcbc5d5ab2144d9c81a7ff79859a986b230f96f1d1a0686c",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "9bcc491dcd279a4948e2834c591b1a9c80e48e98",
+      "gitMode": "100644",
+      "logicalPath": ".dockerignore",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:c65e36127c7438bfdcbc5d5ab2144d9c81a7ff79859a986b230f96f1d1a0686c",
+      "size": 50
+    },
+    {
+      "byteHash": "1ccdb1cf84bbeffd1f6c9d83dff9794ee3a8c6e98a1e861b2bb0b21f075cdaa3",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "e91d7ee6275cd94199b7a7e287679ccc1001a2b2",
+      "gitMode": "100644",
+      "logicalPath": ".gitignore",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:1ccdb1cf84bbeffd1f6c9d83dff9794ee3a8c6e98a1e861b2bb0b21f075cdaa3",
+      "size": 74
+    },
+    {
+      "byteHash": "55fd254c7bb0d8189410bfb1b9e9a331e0fa9042d3a38125710eeb284e3afe9d",
+      "categories": [
+        "compose-resolved"
+      ],
+      "logicalPath": "@generated/compose.resolved.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:55fd254c7bb0d8189410bfb1b9e9a331e0fa9042d3a38125710eeb284e3afe9d",
+      "size": 12382
+    },
+    {
+      "byteHash": "f59d37dc08895213fd5c25d40619e0852d1f466ff3875757f7f06dcd4f224cc9",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "4c043bfcc0c554cd63ff42eee78c8ed435aa9d29",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/Dockerfile",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:f59d37dc08895213fd5c25d40619e0852d1f466ff3875757f7f06dcd4f224cc9",
+      "size": 485
+    },
+    {
+      "byteHash": "2b1531d915cf4880bcb26a45294692877e7eb532f5d60c5146fb5c679c2769b2",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "bce308e2977d9a622205ad250a20c856c84142c9",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/package-lock.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:2b1531d915cf4880bcb26a45294692877e7eb532f5d60c5146fb5c679c2769b2",
+      "size": 20156
+    },
+    {
+      "byteHash": "df8a4444585fdaebe95ffe20f5bfa27453d48fd078f818d1173eb03ee5c83d21",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "144ef5335aba32a8118200b6e6c4c570ee24f412",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/package.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:df8a4444585fdaebe95ffe20f5bfa27453d48fd078f818d1173eb03ee5c83d21",
+      "size": 298
+    },
+    {
+      "byteHash": "0153107abedcfdf24cf56e8015ddf18f16d78c6ee3de224e3d5bb819e212da96",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "9f4456fe898803e696ee389c7ee8f89821e6dd85",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/codex-app-server.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:0153107abedcfdf24cf56e8015ddf18f16d78c6ee3de224e3d5bb819e212da96",
+      "size": 29540
+    },
+    {
+      "byteHash": "622fd61363ed650ea47a5d03d31835479a0eec14d805295be1f454293441b95d",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "437f09a8c17c7a6b201081253fa0d0287724cbc8",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/conversation-memory.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:622fd61363ed650ea47a5d03d31835479a0eec14d805295be1f454293441b95d",
+      "size": 2779
+    },
+    {
+      "byteHash": "95b6d70524690e0b89ef69c67e21642d5fdfdfd264f7c00a6b74ffec50fc27ff",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "4cc67a5782a1d846d20b136337390024e082fae2",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/conversation-scope.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:95b6d70524690e0b89ef69c67e21642d5fdfdfd264f7c00a6b74ffec50fc27ff",
+      "size": 251
+    },
+    {
+      "byteHash": "9ee714f3281dd82441f523fae72995e6a8dfc43855ac609bfc39c01697ff335b",
+      "categories": [
+        "agent-profile-source",
+        "capability-definitions",
+        "source"
+      ],
+      "gitBlobSha": "bbf836bf56a8bfbd65c384d9e2c05200f955384e",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/dao-tools-mcp.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:9ee714f3281dd82441f523fae72995e6a8dfc43855ac609bfc39c01697ff335b",
+      "size": 5428
+    },
+    {
+      "byteHash": "94b2b9a3f88e0ca4d072e609e1ff3128956aab724ead3a721211f98a289eb23d",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "821d02552fb453f4895125372fa49d3d7556cc8c",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/dashboard-dsl.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:94b2b9a3f88e0ca4d072e609e1ff3128956aab724ead3a721211f98a289eb23d",
+      "size": 12114
+    },
+    {
+      "byteHash": "f5377631ece15b0be59db601b0d40026dbd25141a35c93b9ea2860de2fd3fe6b",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "7712d4bb96514a57b68b34afed80185946f5bcbf",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/github-organization.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:f5377631ece15b0be59db601b0d40026dbd25141a35c93b9ea2860de2fd3fe6b",
+      "size": 5874
+    },
+    {
+      "byteHash": "a25839a5b6c72e78c204593da28a1830cd1a947317b5126cf6e72ca6e29d9919",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "333694d307c8f2469614cfb4e2a827a945c6a535",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/rpc-redaction.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:a25839a5b6c72e78c204593da28a1830cd1a947317b5126cf6e72ca6e29d9919",
+      "size": 3917
+    },
+    {
+      "byteHash": "8f354e0fdebb162e24de2527ada2f0a5cbfe330ae2da2469cd18f015d1538ea9",
+      "categories": [
+        "agent-profile-source",
+        "source"
+      ],
+      "gitBlobSha": "b860c1daacd693f3602e061fba7ec3016938a6be",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/src/server.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:8f354e0fdebb162e24de2527ada2f0a5cbfe330ae2da2469cd18f015d1538ea9",
+      "size": 43610
+    },
+    {
+      "byteHash": "7aa65540a558c17ac38c3afc01d9d07cbb11e01e86f94a9ce7d5c2e3cc8a003d",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "4e801b9a6200d6b0bc433353b0c506f5e030b0c3",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/codex-app-server.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:7aa65540a558c17ac38c3afc01d9d07cbb11e01e86f94a9ce7d5c2e3cc8a003d",
+      "size": 4390
+    },
+    {
+      "byteHash": "d87c5c7b601dbd51437d729bc8dee29a49c806a9187b31e7713734658c27e036",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "e159ee04d9cb0fc5eddbd898b28fd8207d5252ea",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/conversation-memory.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:d87c5c7b601dbd51437d729bc8dee29a49c806a9187b31e7713734658c27e036",
+      "size": 1507
+    },
+    {
+      "byteHash": "526ae38c716b3282a16e0d5f6cceee1bf7339ff9ade6d1c92da666cb624bd3f0",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "2860e21aacfee6d413881d202144e09e0ab57f84",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/conversation-scope.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:526ae38c716b3282a16e0d5f6cceee1bf7339ff9ade6d1c92da666cb624bd3f0",
+      "size": 1049
+    },
+    {
+      "byteHash": "d5a6574bd37af5d15ff53f9394969b6164d29d410e55775434451f3d948315d7",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "9d677d177c655f809f81347eccedb1e195a1c151",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/dao-tools-mcp.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:d5a6574bd37af5d15ff53f9394969b6164d29d410e55775434451f3d948315d7",
+      "size": 1704
+    },
+    {
+      "byteHash": "dac518bfdf35b37aaa462f5b11a35fb0dc335022811528a3d77f4b1aecdf9daa",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "11b4051279ec699dcab040f7a3fbec69f64971a0",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/dashboard-dsl.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:dac518bfdf35b37aaa462f5b11a35fb0dc335022811528a3d77f4b1aecdf9daa",
+      "size": 3772
+    },
+    {
+      "byteHash": "7de8ecbb4a13d6f06958e0ae1de94ae198489744ad64994d0f2ea77f115d4804",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "0cadde11a5326316283fabe86045bae26cd5c34e",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/github-organization.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:7de8ecbb4a13d6f06958e0ae1de94ae198489744ad64994d0f2ea77f115d4804",
+      "size": 2723
+    },
+    {
+      "byteHash": "bcd776502669d1dd195faebfa87d27982a537ef503654d282bce59d8020eb718",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "9de93a93b17415c0fde90219c4f23dba492ed028",
+      "gitMode": "100644",
+      "logicalPath": "agent-api/test/rpc-redaction.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:bcd776502669d1dd195faebfa87d27982a537ef503654d282bce59d8020eb718",
+      "size": 2477
+    },
+    {
+      "byteHash": "989ce0b5a979580448c1abe167e5c3bc08d5b26f3a3d01a9e7206d20843f7447",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "49bdc607ac5a54b0385583bd772faa10b0176368",
+      "gitMode": "100644",
+      "logicalPath": "components.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:989ce0b5a979580448c1abe167e5c3bc08d5b26f3a3d01a9e7206d20843f7447",
+      "size": 405
+    },
+    {
+      "byteHash": "6cc4750e98a22405461ba76b881dfac44c878dcef2029c54c1a54d7832108dd9",
+      "categories": [
+        "compose-source",
+        "source"
+      ],
+      "gitBlobSha": "13f29ba8d68d9f4b6069d4de8bd0af3e7d5f2814",
+      "gitMode": "100644",
+      "logicalPath": "compose.yaml",
+      "mediaType": "application/yaml",
+      "objectId": "sha256:6cc4750e98a22405461ba76b881dfac44c878dcef2029c54c1a54d7832108dd9",
+      "size": 6369
+    },
+    {
+      "byteHash": "833aee0686b1d1051f2059f6661cdcff6592d7bf7bddeba409d217ac9a3ce92a",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "a4f70b0b7f80f88dae944b3ae7b85c619c013afc",
+      "gitMode": "100644",
+      "logicalPath": "convex.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:833aee0686b1d1051f2059f6661cdcff6592d7bf7bddeba409d217ac9a3ce92a",
+      "size": 94
+    },
+    {
+      "byteHash": "8b60a6a6a5cfb9abecb6047fb2d38e7f094e599aad6252f11a3909a06d5582bb",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "6c487cfdcbe26a1892c101c1c5736bde1fbdb813",
+      "gitMode": "100644",
+      "logicalPath": "convex/_generated/api.d.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:8b60a6a6a5cfb9abecb6047fb2d38e7f094e599aad6252f11a3909a06d5582bb",
+      "size": 1394
+    },
+    {
+      "byteHash": "f513058549831e85376f8d19cafaf2a4a770b6eb1b859fb371141f2c9dec0d70",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "44bf98583204c1f9474b38f84b48659b192eea8b",
+      "gitMode": "100644",
+      "logicalPath": "convex/_generated/api.js",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:f513058549831e85376f8d19cafaf2a4a770b6eb1b859fb371141f2c9dec0d70",
+      "size": 480
+    },
+    {
+      "byteHash": "db177073d16a4393c7a96bcdc3a2a904e88c2432d54d138ca7715cc431982c17",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "f97fd1942151eef5b818c0679f7a12f2c22557b5",
+      "gitMode": "100644",
+      "logicalPath": "convex/_generated/dataModel.d.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:db177073d16a4393c7a96bcdc3a2a904e88c2432d54d138ca7715cc431982c17",
+      "size": 1736
+    },
+    {
+      "byteHash": "b0c8d708aaa165b10633bb6181dea1af4b9976a71ad001d75f42785ddfbca458",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "bec05e6816acdfd63e38f63f130d5eecd078d373",
+      "gitMode": "100644",
+      "logicalPath": "convex/_generated/server.d.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:b0c8d708aaa165b10633bb6181dea1af4b9976a71ad001d75f42785ddfbca458",
+      "size": 5600
+    },
+    {
+      "byteHash": "aea87b3ee367e0e870f3da81ffce8babd8ea1aea695a1e38689841aebc09a1e8",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "bf3d25ad33f675ef36e9b7064d9fd80c99f22c9c",
+      "gitMode": "100644",
+      "logicalPath": "convex/_generated/server.js",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:aea87b3ee367e0e870f3da81ffce8babd8ea1aea695a1e38689841aebc09a1e8",
+      "size": 3696
+    },
+    {
+      "byteHash": "5aebb432e58ced5dea2b96fd2864c481b585b917d3cb930b14473148ca5cae8b",
+      "categories": [
+        "convex-function-bundle",
+        "source"
+      ],
+      "gitBlobSha": "30016dd96b4ecb2e9e3260988edb54e828c37c1d",
+      "gitMode": "100644",
+      "logicalPath": "convex/conversations.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:5aebb432e58ced5dea2b96fd2864c481b585b917d3cb930b14473148ca5cae8b",
+      "size": 4590
+    },
+    {
+      "byteHash": "f6cccd996e13f5052cad3bb383ca7a80b76e92ab6cbe5768dc8d46ffb11e5db3",
+      "categories": [
+        "convex-function-bundle",
+        "source",
+        "workflow-recipe-source"
+      ],
+      "gitBlobSha": "076cabba3cb09a216cf2b4d505b16af3764a4334",
+      "gitMode": "100644",
+      "logicalPath": "convex/daoRuns.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:f6cccd996e13f5052cad3bb383ca7a80b76e92ab6cbe5768dc8d46ffb11e5db3",
+      "size": 39222
+    },
+    {
+      "byteHash": "2e12efad324bb6ad0439687c627570bceb3f04c4c51afb14c0d12e4daf7733a9",
+      "categories": [
+        "convex-function-bundle",
+        "source"
+      ],
+      "gitBlobSha": "eb153661a0f0f29d647ed5c567d4322ee94b5839",
+      "gitMode": "100644",
+      "logicalPath": "convex/dashboards.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:2e12efad324bb6ad0439687c627570bceb3f04c4c51afb14c0d12e4daf7733a9",
+      "size": 38899
+    },
+    {
+      "byteHash": "dc8c590b11daf1a1ccc665773bb73bd385735042afeb54d5accaad1a7ce07b5c",
+      "categories": [
+        "convex-function-bundle",
+        "source"
+      ],
+      "gitBlobSha": "89f95f8b2cfbd6426838ba3586b688500b23987d",
+      "gitMode": "100644",
+      "logicalPath": "convex/knowledgeGraph.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:dc8c590b11daf1a1ccc665773bb73bd385735042afeb54d5accaad1a7ce07b5c",
+      "size": 23308
+    },
+    {
+      "byteHash": "b4887dff68ace4cceb44145522294f808b99cbf3d0155aa4ee6e1e8ca2032974",
+      "categories": [
+        "convex-function-bundle",
+        "source"
+      ],
+      "gitBlobSha": "6b2dc96b7aac19c70fdccbabefa1e82e0a1c3321",
+      "gitMode": "100644",
+      "logicalPath": "convex/messages.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:b4887dff68ace4cceb44145522294f808b99cbf3d0155aa4ee6e1e8ca2032974",
+      "size": 5260
+    },
+    {
+      "byteHash": "29a6aabb7ca91e0f633bbe4abf5325ba8c592df5b8df13caf96a76a64c6d5f81",
+      "categories": [
+        "convex-function-bundle",
+        "source"
+      ],
+      "gitBlobSha": "3f8cf2ccce5c86128df8b3ab6cca3516b30e7b15",
+      "gitMode": "100644",
+      "logicalPath": "convex/rpcProviders.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:29a6aabb7ca91e0f633bbe4abf5325ba8c592df5b8df13caf96a76a64c6d5f81",
+      "size": 7605
+    },
+    {
+      "byteHash": "85b62325abf4fc99f5519100237041387c832e4d3a5da26977156dcd48cc212e",
+      "categories": [
+        "convex-function-bundle",
+        "convex-schema",
+        "source"
+      ],
+      "gitBlobSha": "d4aaa2790fb1d030c30802d0256c2685c9a3da21",
+      "gitMode": "100644",
+      "logicalPath": "convex/schema.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:85b62325abf4fc99f5519100237041387c832e4d3a5da26977156dcd48cc212e",
+      "size": 15654
+    },
+    {
+      "byteHash": "4f750d069ea927133cc2228d9af5751c50f351fe10e183f736934c5308a2b33a",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "aa94e4aefadb9bc789e700969cd1d7b7a3198b34",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/Dockerfile",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:4f750d069ea927133cc2228d9af5751c50f351fe10e183f736934c5308a2b33a",
+      "size": 285
+    },
+    {
+      "byteHash": "7a355101213a4cc04112fd9d314adf81bed39297e40e618ab1599ae8f13bb247",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "c51f55473597e6a28c5c51c848a91dc04eb646a9",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/package-lock.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:7a355101213a4cc04112fd9d314adf81bed39297e40e618ab1599ae8f13bb247",
+      "size": 16110
+    },
+    {
+      "byteHash": "c1f1683f76ffd9900caf0c05b4adf6e1fa608519f9c0ffd145c51ccdda3235f5",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "6627ba18512df0d13682cffadc01674067c9605b",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/package.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:c1f1683f76ffd9900caf0c05b4adf6e1fa608519f9c0ffd145c51ccdda3235f5",
+      "size": 273
+    },
+    {
+      "byteHash": "85aef68da03add3ac675e23ec889a16afeb9c1ff06f31a222fa181c03e9eeb77",
+      "categories": [
+        "capability-definitions",
+        "source"
+      ],
+      "gitBlobSha": "32500f408080aebfc2eb0d309e59e183f7f41a93",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/capabilities.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:85aef68da03add3ac675e23ec889a16afeb9c1ff06f31a222fa181c03e9eeb77",
+      "size": 25308
+    },
+    {
+      "byteHash": "d35c007abdb5e85e86c99ea8a49c36aa08fb316482cad1510d2dc92413c3f7fb",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "181101e1a823302d10987369daa5c8fcee84cb2f",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/governance-proposals.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:d35c007abdb5e85e86c99ea8a49c36aa08fb316482cad1510d2dc92413c3f7fb",
+      "size": 16221
+    },
+    {
+      "byteHash": "07625ddac53e85634aaed5dd909b6cb9ad54c7fb2cbb7511a49d085660426f81",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "ec4d7d85c4c2a3115224ab0fa25f2dc76c27e11f",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/knowledge-graph.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:07625ddac53e85634aaed5dd909b6cb9ad54c7fb2cbb7511a49d085660426f81",
+      "size": 27581
+    },
+    {
+      "byteHash": "a0f6e157b2ed0ab39f730db08bed07a30982ee41bcccbefb78b0c4e5af44ae9d",
+      "categories": [
+        "source",
+        "workflow-recipe-source"
+      ],
+      "gitBlobSha": "2e9b0639196d6496bdd9ef25e818cfd595d42ca4",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/lib.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:a0f6e157b2ed0ab39f730db08bed07a30982ee41bcccbefb78b0c4e5af44ae9d",
+      "size": 13289
+    },
+    {
+      "byteHash": "12606c184ca9b83967f7324bd402251be1b0b9d81b5ac047272f898d56b3cd4c",
+      "categories": [
+        "agent-profile-source",
+        "source",
+        "workflow-recipe-source"
+      ],
+      "gitBlobSha": "b6d201efc36f7c1876f74bf7580990524d049020",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/phases.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:12606c184ca9b83967f7324bd402251be1b0b9d81b5ac047272f898d56b3cd4c",
+      "size": 57512
+    },
+    {
+      "byteHash": "5187cf6eacdfa2131800221db3fe910bcbca82be460261b9525541b0d4b0b3ae",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "73429eb9140c49dc8c1c983467a33bdc8e9e3f8f",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/rpc-providers.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:5187cf6eacdfa2131800221db3fe910bcbca82be460261b9525541b0d4b0b3ae",
+      "size": 17124
+    },
+    {
+      "byteHash": "2283598d823ff95f247f95bef2ad1e5c8e8c6ec5f8975257991d406bf3cec4b8",
+      "categories": [
+        "source",
+        "workflow-recipe-source"
+      ],
+      "gitBlobSha": "ff85164497c1313e3b049714c88b1eb6db28ef4f",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/src/server.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:2283598d823ff95f247f95bef2ad1e5c8e8c6ec5f8975257991d406bf3cec4b8",
+      "size": 17574
+    },
+    {
+      "byteHash": "4c1ec01b811ad368f2217e6e8a13bf8a15731949e04a3230f89ae1dfb7ef0cc9",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "5ce86d3a3d507279553e5519b8dd77ce87f09a32",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/test/capabilities.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:4c1ec01b811ad368f2217e6e8a13bf8a15731949e04a3230f89ae1dfb7ef0cc9",
+      "size": 8734
+    },
+    {
+      "byteHash": "9b4bf2abc0c7c38fdd249008161fdd35c22e3beb160d6686c99b92ba3eecae5d",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "c6b46f5f594f0ea82e73629e5d984bf1f5b2ca04",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/test/governance-proposals.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:9b4bf2abc0c7c38fdd249008161fdd35c22e3beb160d6686c99b92ba3eecae5d",
+      "size": 6268
+    },
+    {
+      "byteHash": "307a0caac170ffef9a06a3c9b91da6a18bc9889893237afe82d62d3328c4a7ee",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "d8acc22fccd4fc6bc55684793fbecb566cb7f8c3",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/test/knowledge-graph.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:307a0caac170ffef9a06a3c9b91da6a18bc9889893237afe82d62d3328c4a7ee",
+      "size": 7276
+    },
+    {
+      "byteHash": "ebece00eb31003afb421f455b043074e510c823a2fcd5baf51a374e4c2005561",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "78be88f17870faee481620a37a5ac2d8aa988268",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/test/lib.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:ebece00eb31003afb421f455b043074e510c823a2fcd5baf51a374e4c2005561",
+      "size": 6217
+    },
+    {
+      "byteHash": "d3c84736c82b9b45b4a2775493ec2c7599920aba7270d0ca05863db0ee01bef4",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "66ed5a868689b53d6c4aef0de55c7377dec87e9b",
+      "gitMode": "100644",
+      "logicalPath": "dao-orchestrator/test/rpc-providers.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:d3c84736c82b9b45b4a2775493ec2c7599920aba7270d0ca05863db0ee01bef4",
+      "size": 4795
+    },
+    {
+      "byteHash": "5127828870a9ab4b244e928d4e8c5b7e94c896e948c164b93ec2e52f44a3252a",
+      "categories": [
+        "dashboard-catalog",
+        "source"
+      ],
+      "gitBlobSha": "552cc12bf616e69974fc24f649526e58fb2db158",
+      "gitMode": "100644",
+      "logicalPath": "dashboard/catalog.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:5127828870a9ab4b244e928d4e8c5b7e94c896e948c164b93ec2e52f44a3252a",
+      "size": 8850
+    },
+    {
+      "byteHash": "9af721bd31cbdcd4429ea6b37c34ada2ca9b918bc84d0122066ad584ed6b19a1",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "7dc5690fdad68afdacd56d619eba736906c2c522",
+      "gitMode": "100755",
+      "logicalPath": "docker/dev.sh",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:9af721bd31cbdcd4429ea6b37c34ada2ca9b918bc84d0122066ad584ed6b19a1",
+      "size": 853
+    },
+    {
+      "byteHash": "2e2aa35e7de173cd6853166acf62e4dbecf50a156341c0c23e37561c9bd87b52",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "dcd7f11f91d73e4af0e6117bdca7189d42883152",
+      "gitMode": "100644",
+      "logicalPath": "Dockerfile",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:2e2aa35e7de173cd6853166acf62e4dbecf50a156341c0c23e37561c9bd87b52",
+      "size": 140
+    },
+    {
+      "byteHash": "fc921805d624962e32b86cbcf6b620dfae769366c34c7da107e2011bc906a353",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "46c5035023d37b64d83948821c55384eb65435f9",
+      "gitMode": "100644",
+      "logicalPath": "docs/capability-os-transformation-spec.md",
+      "mediaType": "text/markdown",
+      "objectId": "sha256:fc921805d624962e32b86cbcf6b620dfae769366c34c7da107e2011bc906a353",
+      "size": 100579
+    },
+    {
+      "byteHash": "140cce1a348d7c7f0efd5eaa83b3db62268f8c4e8723a44b2fe84f9131576bed",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "b405d78fbde3102fc1f16f10626733eaad28f815",
+      "gitMode": "100644",
+      "logicalPath": "docs/implementation-reports/M0A-executable-baseline-contract.md",
+      "mediaType": "text/markdown",
+      "objectId": "sha256:140cce1a348d7c7f0efd5eaa83b3db62268f8c4e8723a44b2fe84f9131576bed",
+      "size": 2060
+    },
+    {
+      "byteHash": "e74a5331b1532ddeac799d3dab1ce8b8f248e2c67292a5f256390638ace41e82",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "d8df40a3c26342b67aed6cfa8a1502647f1e5399",
+      "gitMode": "100644",
+      "logicalPath": "docs/rpc-provider-resolution-spec.md",
+      "mediaType": "text/markdown",
+      "objectId": "sha256:e74a5331b1532ddeac799d3dab1ce8b8f248e2c67292a5f256390638ace41e82",
+      "size": 23037
+    },
+    {
+      "byteHash": "b0952b162b5926c19bc310b0a733b75453bfb4b566b33337903f01efda9cc1ad",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "3bbc6e04ce5a68ec46b7af2ffee0580403109818",
+      "gitMode": "100644",
+      "logicalPath": "index.html",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:b0952b162b5926c19bc310b0a733b75453bfb4b566b33337903f01efda9cc1ad",
+      "size": 343
+    },
+    {
+      "byteHash": "240f7e1ea01e538f43381f18dd960c64a0ea66e15008068bf52301af9372e940",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "783fc6e22dd97155998876edebd350598745bec4",
+      "gitMode": "100644",
+      "logicalPath": "package-lock.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:240f7e1ea01e538f43381f18dd960c64a0ea66e15008068bf52301af9372e940",
+      "size": 204809
+    },
+    {
+      "byteHash": "de15779187c9e1a02afb25d058aa836441d8c708a40f46cd7025db639bfd0ca4",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "9ff13787828916fefac8956f47a7a43d11efe54c",
+      "gitMode": "100644",
+      "logicalPath": "package.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:de15779187c9e1a02afb25d058aa836441d8c708a40f46cd7025db639bfd0ca4",
+      "size": 1136
+    },
+    {
+      "byteHash": "12d4431d885f3c27772b479b68ae1aa50e765620a8ac547900acbe757c124e31",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "4980d3b600e57f1771a0403253d9cef80c140a9f",
+      "gitMode": "100644",
+      "logicalPath": "README.md",
+      "mediaType": "text/markdown",
+      "objectId": "sha256:12d4431d885f3c27772b479b68ae1aa50e765620a8ac547900acbe757c124e31",
+      "size": 16573
+    },
+    {
+      "byteHash": "b1ff0c7dbd29011db4b8fdcdbcfa877b4bce178d19d88af32a07894032ace071",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "8083e228b74b3f7b576daa30a2ba0d75cb12e5ab",
+      "gitMode": "100644",
+      "logicalPath": "repo-runner/Dockerfile",
+      "mediaType": "application/octet-stream",
+      "objectId": "sha256:b1ff0c7dbd29011db4b8fdcdbcfa877b4bce178d19d88af32a07894032ace071",
+      "size": 640
+    },
+    {
+      "byteHash": "19b24b13db32ddd4bb206d551dd621b041abe7b836b4f8696414abdc312fce7e",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "2dba411fe0cccbb6f73896a4e1d1ce5aceda9b7e",
+      "gitMode": "100644",
+      "logicalPath": "repo-runner/package-lock.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:19b24b13db32ddd4bb206d551dd621b041abe7b836b4f8696414abdc312fce7e",
+      "size": 199
+    },
+    {
+      "byteHash": "ade4687ab76a1c57d8ab9586858a07282dd3a99f8e24aad2382d4a7b29a4f946",
+      "categories": [
+        "service-build-source",
+        "source"
+      ],
+      "gitBlobSha": "49d9200a2f578d68fd0b72363d8d50dc49b3279c",
+      "gitMode": "100644",
+      "logicalPath": "repo-runner/package.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:ade4687ab76a1c57d8ab9586858a07282dd3a99f8e24aad2382d4a7b29a4f946",
+      "size": 220
+    },
+    {
+      "byteHash": "a342f9b948625ec05a0b2e8d4d35b25a65bcd9317b34e1707243c590178d1726",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "c015ac52d6f499af6024be4958852511bee904ac",
+      "gitMode": "100644",
+      "logicalPath": "repo-runner/src/server.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:a342f9b948625ec05a0b2e8d4d35b25a65bcd9317b34e1707243c590178d1726",
+      "size": 46504
+    },
+    {
+      "byteHash": "9267494c66b23dbfc730894ce216d5d511ba101ce714bad4fe6bd5584bfac073",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "6a938d3e22ab4f8b4f2f978743a0b070656ef262",
+      "gitMode": "100644",
+      "logicalPath": "repo-runner/test/server-http.test.mjs",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:9267494c66b23dbfc730894ce216d5d511ba101ce714bad4fe6bd5584bfac073",
+      "size": 5004
+    },
+    {
+      "byteHash": "8a5a397e16b8b1c63a4fff30af58a68ef5af63e9ee2af4652aff286ba823247e",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "157787d2e860d9f29d7cdff8f85b908d59f11114",
+      "gitMode": "100644",
+      "logicalPath": "src/App.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:8a5a397e16b8b1c63a4fff30af58a68ef5af63e9ee2af4652aff286ba823247e",
+      "size": 27850
+    },
+    {
+      "byteHash": "7169afefa2d63aacc121a67053391337746efa9957af2edf9452c36ae4b79116",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "25566c51e2364c29ab9ab2d0bb360c0a756034a7",
+      "gitMode": "100644",
+      "logicalPath": "src/components/analysis-health-report.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:7169afefa2d63aacc121a67053391337746efa9957af2edf9452c36ae4b79116",
+      "size": 11678
+    },
+    {
+      "byteHash": "a4e0b83467d2f48daa033088e7b0b0b2db4bfc4376ec953cf575efebfe6a0837",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "5df5125a66036e3f89ff890593ebdf2a70b3a2e0",
+      "gitMode": "100644",
+      "logicalPath": "src/components/bootstrap-sidebar.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:a4e0b83467d2f48daa033088e7b0b0b2db4bfc4376ec953cf575efebfe6a0837",
+      "size": 24780
+    },
+    {
+      "byteHash": "d7c9b8223b648af95608e78a99ea805753c26d017b291020e21485e6b2c322d9",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "9ea10dea6c0e12ef70a2c198abee16c04abe333b",
+      "gitMode": "100644",
+      "logicalPath": "src/components/dao-dashboard.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:d7c9b8223b648af95608e78a99ea805753c26d017b291020e21485e6b2c322d9",
+      "size": 38978
+    },
+    {
+      "byteHash": "2ef3f6ebebe51a87e35ce384448fd0cdc2dc3ac9f4fe7dd5473b7bba576b49a5",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "6aa59314eef6985305a90efeca0d5d04ffdd82a5",
+      "gitMode": "100644",
+      "logicalPath": "src/components/knowledge-graph-explorer.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:2ef3f6ebebe51a87e35ce384448fd0cdc2dc3ac9f4fe7dd5473b7bba576b49a5",
+      "size": 32368
+    },
+    {
+      "byteHash": "e10cafabcc2b27b4b643289585a874c6a3afec361de109c795205127dc684122",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "06e5d6717d1b5fd04257485fb276e24083c49ba9",
+      "gitMode": "100644",
+      "logicalPath": "src/components/message-content.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:e10cafabcc2b27b4b643289585a874c6a3afec361de109c795205127dc684122",
+      "size": 10090
+    },
+    {
+      "byteHash": "ce615db8d0f5317a6baedcd51b8b605670b3694f86b30c9bcf7b34e4225fc263",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "912fd1b0810bb23ae0e0f7da6ead351197cb167f",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/alert.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:ce615db8d0f5317a6baedcd51b8b605670b3694f86b30c9bcf7b34e4225fc263",
+      "size": 1378
+    },
+    {
+      "byteHash": "e95e5d7550efb187b700d3bcf97dcd73e7cc7c66a3a6313937dee131f73329a8",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "17d0cc6f542e91cb378ed1a22d07667d982cfb14",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/badge.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:e95e5d7550efb187b700d3bcf97dcd73e7cc7c66a3a6313937dee131f73329a8",
+      "size": 1477
+    },
+    {
+      "byteHash": "e1eb3e4aae4b24f61e54620a96c57350c6bed25eb9983f7941619e93cda3ffc3",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "53fc754129e944c24ff078c0d79b0f8415c9c60d",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/button.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:e1eb3e4aae4b24f61e54620a96c57350c6bed25eb9983f7941619e93cda3ffc3",
+      "size": 2130
+    },
+    {
+      "byteHash": "499225fcd701eff297d5733e3917f77ed217e8d94d5a625a568b1ea7b54223fb",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "b23c7c129d6b0d4d1da311e3fa59db71dc5a8d80",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/card.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:499225fcd701eff297d5733e3917f77ed217e8d94d5a625a568b1ea7b54223fb",
+      "size": 1668
+    },
+    {
+      "byteHash": "7e756f69d9adf948798d15d949673040b6d3a63029802ff85cba385ff5840e29",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "275e7e6636d49a063204da4140ee0cc78a973a5f",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/dialog.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:7e756f69d9adf948798d15d949673040b6d3a63029802ff85cba385ff5840e29",
+      "size": 3400
+    },
+    {
+      "byteHash": "8f18a38741792e9a646acaf331f59372f979c7e7c2bf8bb86b0c79ea16900336",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "832425357f03331394c12fb778c57cfe34681f98",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/dropdown-menu.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:8f18a38741792e9a646acaf331f59372f979c7e7c2bf8bb86b0c79ea16900336",
+      "size": 7026
+    },
+    {
+      "byteHash": "e9301f04026ef9a4c1770ea24a3594b7bd9f9f67fae539345971c76a42090a5b",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "089d2395a87bfded81cf167a9f4c2714ceab126c",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/input.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:e9301f04026ef9a4c1770ea24a3594b7bd9f9f67fae539345971c76a42090a5b",
+      "size": 882
+    },
+    {
+      "byteHash": "6256e955e63dc7e9631dc6c1a57ccdabe69fde16b8f51807c2d9d23b9a51b897",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "2f6d9d8913f55379d86fe677432e679cd3312ab5",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/label.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:6256e955e63dc7e9631dc6c1a57ccdabe69fde16b8f51807c2d9d23b9a51b897",
+      "size": 532
+    },
+    {
+      "byteHash": "dc88d141b30f6e707a553a19b6ea781cc38f05ab498367fbb4ba057891ae2115",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "d293b2672594010b37aa4f34b6e8955fa10d1c9c",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/progress.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:dc88d141b30f6e707a553a19b6ea781cc38f05ab498367fbb4ba057891ae2115",
+      "size": 616
+    },
+    {
+      "byteHash": "07effec89e6fa170d7ba3b60511d0c512c282b32282d259d365450e69a36f28c",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "73b347860ef2fcdd46887b46ab7c0d9f44014c98",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/select.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:07effec89e6fa170d7ba3b60511d0c512c282b32282d259d365450e69a36f28c",
+      "size": 5358
+    },
+    {
+      "byteHash": "6702d4c1ac26e74ebcb23ea0aa45d30fa6b30c89cd65520cef01b65f0e77b39d",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "9f5050b61528af8f53471a2b7d58dea8af59b13f",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/separator.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:6702d4c1ac26e74ebcb23ea0aa45d30fa6b30c89cd65520cef01b65f0e77b39d",
+      "size": 609
+    },
+    {
+      "byteHash": "4bfc69ed0c8abc84390294bd4611600b0348b5a1858bf392f7a22f918527eba7",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "b6ddf06ec9c3248446871dbe46923838d692b521",
+      "gitMode": "100644",
+      "logicalPath": "src/components/ui/textarea.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:4bfc69ed0c8abc84390294bd4611600b0348b5a1858bf392f7a22f918527eba7",
+      "size": 707
+    },
+    {
+      "byteHash": "47fa1c5af632695f0d422a4928da875c26600a18477123a7908fe630b718bb54",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "1199c188f1c37d17f0aa4010f87d5d6ba2a43ab8",
+      "gitMode": "100644",
+      "logicalPath": "src/index.css",
+      "mediaType": "text/css",
+      "objectId": "sha256:47fa1c5af632695f0d422a4928da875c26600a18477123a7908fe630b718bb54",
+      "size": 4397
+    },
+    {
+      "byteHash": "4acbc7165a8d54738ff62b51414e772c08fe78434e524e6d8770180d3ba2925f",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "365058cebd7d2bdb327ca1c081b16e4937e11050",
+      "gitMode": "100644",
+      "logicalPath": "src/lib/utils.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:4acbc7165a8d54738ff62b51414e772c08fe78434e524e6d8770180d3ba2925f",
+      "size": 169
+    },
+    {
+      "byteHash": "337606a2daa4e954654baf98c23f4c33e25720d223e851ef446f03b5478b5751",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "70a1ddfab9fcc0c82ffd7c17fd42e91ad4342137",
+      "gitMode": "100644",
+      "logicalPath": "src/main.tsx",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:337606a2daa4e954654baf98c23f4c33e25720d223e851ef446f03b5478b5751",
+      "size": 532
+    },
+    {
+      "byteHash": "2fb0069048349bc0e274965fb295b130006bdc6673f429dc2cc7c0cf9965a42c",
+      "categories": [
+        "compatibility-ui-source",
+        "source"
+      ],
+      "gitBlobSha": "37b68702b4f7b8800526b5ed17b316e3b88863b9",
+      "gitMode": "100644",
+      "logicalPath": "src/vite-env.d.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:2fb0069048349bc0e274965fb295b130006bdc6673f429dc2cc7c0cf9965a42c",
+      "size": 160
+    },
+    {
+      "byteHash": "29599b92cc9779c334a532cbe65a2fc61a4e37a0dd866d25b43042b6b6c9bdd3",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "0ce829c90798a49a4ccc04ef239eeda69efaaea2",
+      "gitMode": "100644",
+      "logicalPath": "tsconfig.app.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:29599b92cc9779c334a532cbe65a2fc61a4e37a0dd866d25b43042b6b6c9bdd3",
+      "size": 717
+    },
+    {
+      "byteHash": "770b4140bbb581e2dfd9ea9946ffc9c75a1d86ba7d2db5f77c83e37cbdf9d808",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "1ffef600d959ec9e396d5a260bd3f5b927b2cef8",
+      "gitMode": "100644",
+      "logicalPath": "tsconfig.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:770b4140bbb581e2dfd9ea9946ffc9c75a1d86ba7d2db5f77c83e37cbdf9d808",
+      "size": 119
+    },
+    {
+      "byteHash": "2fba2f25e1859f193b54edef5d2d2cd08cae2a37fab64c08699f6f8672bea2cc",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "3950b4b1904b2932389e09ead72fd1324da88a3b",
+      "gitMode": "100644",
+      "logicalPath": "tsconfig.node.json",
+      "mediaType": "application/json",
+      "objectId": "sha256:2fba2f25e1859f193b54edef5d2d2cd08cae2a37fab64c08699f6f8672bea2cc",
+      "size": 413
+    },
+    {
+      "byteHash": "142eb74a457d4c67b4bafb1b74e65e40f29be0b5f094d25777064c72b6f223ac",
+      "categories": [
+        "source"
+      ],
+      "gitBlobSha": "86964948d71926d6323458f6d2579ebbf8d806f7",
+      "gitMode": "100644",
+      "logicalPath": "vite.config.ts",
+      "mediaType": "text/javascript",
+      "objectId": "sha256:142eb74a457d4c67b4bafb1b74e65e40f29be0b5f094d25777064c72b6f223ac",
+      "size": 612
+    }
+  ],
+  "schemaVersion": "qwatch-source-baseline-v1",
+  "sourceCommit": "d2311ff9f410d9330955be53f62133817b2d9740",
+  "worldId": "qwatch.world.source-baseline@1"
+}

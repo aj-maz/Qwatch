@@ -1,0 +1,121 @@
+{
+  "imageInspectionRequested": true,
+  "images": [
+    {
+      "observation": {
+        "imageId": "sha256:7aa8b5df2ef91aba3c382334841f6b7f1bf5326da40f9dc6f59ae91aae652e76",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [],
+        "status": "available"
+      },
+      "reference": "qwatch-agent-api",
+      "service": "agent-api"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:64b7f6b2379e1d2592e910a39eb063781fc59783fc57184fdc90e693af2a8e5f",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [],
+        "status": "available"
+      },
+      "reference": "qwatch-app",
+      "service": "app"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:b5531e4d8a3e7a6871da1f091a164904118d6b0ba4d134c6077504fcff171973",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [
+          "ghcr.io/get-convex/convex-backend@sha256:240a2e9115dab3c13145b96532d1cc8bc63c5e2d112d95f80e592a75242bfa75"
+        ],
+        "status": "available"
+      },
+      "reference": "ghcr.io/get-convex/convex-backend:latest",
+      "service": "convex-backend"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:fa82b6e0c57c11f4966ae29a92e2b6e3480e4b07385c1a5ce4eaa8e58a83a8e3",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [
+          "ghcr.io/get-convex/convex-dashboard@sha256:cd9a57079de2e49dfc786510b70ebf7cc254dda71807176edc4955ccc13915ca"
+        ],
+        "status": "available"
+      },
+      "reference": "ghcr.io/get-convex/convex-dashboard:latest",
+      "service": "convex-dashboard"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:b5531e4d8a3e7a6871da1f091a164904118d6b0ba4d134c6077504fcff171973",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [
+          "ghcr.io/get-convex/convex-backend@sha256:240a2e9115dab3c13145b96532d1cc8bc63c5e2d112d95f80e592a75242bfa75"
+        ],
+        "status": "available"
+      },
+      "reference": "ghcr.io/get-convex/convex-backend:latest",
+      "service": "convex-init"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:46afddc5bc5348f250b4069dffe1b24f11dff04688134dfa5d636ab11a52d338",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [],
+        "status": "available"
+      },
+      "reference": "qwatch-dao-orchestrator",
+      "service": "dao-orchestrator"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:872a12eb3c5de110145da29dd03154f6de537bda7860a5731df9c02fad256459",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [
+          "postgres@sha256:979c4379dd698aba0b890599a6104e082035f98ef31d9b9291ec22f2b13059ca"
+        ],
+        "status": "available"
+      },
+      "reference": "postgres:17-alpine",
+      "service": "postgres"
+    },
+    {
+      "observation": {
+        "imageId": "sha256:2f461298d7e902d6a4b840ccf97da3e06b12586c69818833f91d6315ad5b20e4",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        },
+        "repoDigests": [],
+        "status": "available"
+      },
+      "reference": "qwatch-repo-runner",
+      "service": "repo-runner"
+    }
+  ],
+  "includedInBundleHash": false,
+  "schemaVersion": "qwatch-source-baseline-runtime-observations-v1",
+  "sourceCommit": "d2311ff9f410d9330955be53f62133817b2d9740",
+  "worldId": "qwatch.world.source-baseline@1"
+}

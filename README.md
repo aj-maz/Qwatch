@@ -110,6 +110,15 @@ npm run test:baseline
 
 That command builds and typechecks the React app, runs the Agent API, DAO orchestrator, and repository-runner contract suites, and validates the resolved Docker Compose configuration.
 
+Capture and verify the immutable source baseline with:
+
+```bash
+node scripts/source-baseline.mjs capture --observe-images
+node scripts/source-baseline.mjs verify baseline/qwatch.world.source-baseline@1
+```
+
+The deterministic manifest and content-addressed source objects are independent of the checkout path. Local Docker image IDs and registry digests are recorded separately in `runtime-observations.json` and do not change the bundle hash.
+
 The dashboard asks for an admin key. Print the automatically generated local key with:
 
 ```bash
