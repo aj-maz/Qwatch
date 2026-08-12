@@ -5,6 +5,7 @@ import { request as httpsRequest } from "node:https";
 import { listRecoverableAgentRuns, recordAgentRunUpdate } from "./agent-run-store.mjs";
 import { publishRunnerArtifact } from "./fabric-runner.mjs";
 import { publishShadowMutation } from "./shadow-projection.mjs";
+import { isCompatibilityRoute } from "./compatibility-contract.mjs";
 
 const MAX_MIRROR_BODY_BYTES = 2 * 1024 * 1024;
 const HOP_BY_HOP_HEADERS = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade"]);
@@ -450,7 +451,9 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, runn
       requestBytes = await collectRequest(request);
       const active = await store.getActiveWorld({ kind: "installation" });
       if (!active) throw new Error("No active installation World");
-      const eventType = routeEvent(request.method, new URL(request.url, upstream).pathname);
+      const pathname = new URL(request.url, upstream).pathname;
+      const eventType = routeEvent(request.method, pathname);
+      const compatibilityRoute = isCompatibilityRoute(request.method, pathname);
       const headers = copyHeaders(request.headers, {
         host: upstream.host,
         "content-length": String(requestBytes.length),
@@ -468,6 +471,7 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, runn
       response.writeHead(upstreamResponse.statusCode, copyHeaders(upstreamResponse.headers, {
         "x-qwatch-correlation-id": correlationId,
         "x-qwatch-world-revision-id": active.worldRevisionId,
+        ...(compatibilityRoute ? { "x-qwatch-compatibility-contract": "section-20" } : {}),
       }));
       for await (const chunk of upstreamResponse) {
         responseSize += chunk.length;
