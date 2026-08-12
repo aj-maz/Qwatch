@@ -124,4 +124,11 @@ test("declares immutable PostgreSQL records with non-null logical scope keys", a
   assert.match(fabricRecoveryMigration, /CREATE TABLE qwatch_core\.fabric_volumes/);
   assert.match(fabricRecoveryMigration, /CREATE TABLE qwatch_core\.fabric_snapshots/);
   assert.equal((fabricRecoveryMigration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 4);
+  const runEngineMigration = await readFile(new URL("../migrations/009_generic_run_engine.sql", import.meta.url), "utf8");
+  assert.match(runEngineMigration, /CREATE TABLE qwatch_core\.workflow_runs/);
+  assert.match(runEngineMigration, /CREATE TABLE qwatch_core\.step_runs/);
+  assert.match(runEngineMigration, /CREATE TABLE qwatch_core\.capability_runs/);
+  assert.match(runEngineMigration, /CREATE TABLE qwatch_core\.run_transitions/);
+  assert.match(runEngineMigration, /enforce_generic_run_transition/);
+  assert.equal((runEngineMigration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 4);
 });

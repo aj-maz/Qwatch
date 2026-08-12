@@ -3,17 +3,9 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import path from "node:path";
+import { LEGACY_BOOTSTRAP_PHASES } from "../../shared/legacy-workflow.mjs";
 
-export const PHASES = [
-  "intake",
-  "graph",
-  "extraction",
-  "resolution",
-  "matching",
-  "facts",
-  "interpretation",
-  "assembly",
-];
+export const PHASES = [...LEGACY_BOOTSTRAP_PHASES];
 
 export function sha256(value) {
   const content = typeof value === "string" ? value : JSON.stringify(value);
