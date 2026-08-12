@@ -9,6 +9,7 @@ import { bootstrapRunEngine, LEGACY_WORKFLOW_VERSION, RUN_ENGINE_WORLD_ID } from
 import { bootstrapToolCatalog } from "../src/bootstrap-tool-catalog.mjs";
 import { PostgresPreservationStore } from "../src/postgres-preservation-store.mjs";
 import { PostgresRunEngine } from "../src/run-engine.mjs";
+import { PostgresRunProjectionStore, registerRunArtifact } from "../src/run-projections.mjs";
 
 const databaseUrl = process.env.CORE_TEST_DATABASE_URL;
 
@@ -55,10 +56,23 @@ test("PostgreSQL run engine journals pinned state transitions and immutable chec
     assert.equal(capability.result_object_id, output.objectId);
     assert.equal((await store.pool.query("SELECT count(*)::int AS count FROM qwatch_core.run_transitions WHERE entity_id IN ($1,$2,$3)", [runId, stepRunId, capabilityRunId])).rows[0].count, 10);
     assert.equal((await store.pool.query("SELECT count(*)::int AS count FROM qwatch_core.events WHERE correlation_id=$1 AND event_type LIKE '%run.%'", [runId])).rows[0].count, 10);
+    const artifact = await registerRunArtifact(store, { artifactId: `artifact-${suffix}`, runId, stepRunId, kind: "repo-profile", objectId: output.objectId, createdAt: "2026-08-12T12:00:08.000Z" });
+    assert.equal(artifact.content_hash, output.byteHash);
+    await assert.rejects(registerRunArtifact(store, { artifactId: `artifact-${suffix}`, runId, stepRunId, kind: "repo-profile", objectId: input.objectId }), /Conflicting immutable/);
+    const projection = await new PostgresRunProjectionStore({ pool: store.pool }).rebuild({ projectedAt: "2026-08-12T12:00:09.000Z" });
+    assert.equal(projection.runCount, 1);
+    assert.equal(projection.phaseCount, 1);
+    const projectedRun = (await store.pool.query("SELECT document FROM qwatch_core.compat_dao_runs WHERE run_id=$1", [runId])).rows[0].document;
+    const projectedPhase = (await store.pool.query("SELECT document FROM qwatch_core.compat_run_phases WHERE step_run_id=$1", [stepRunId])).rows[0].document;
+    assert.equal(projectedRun.status, "completed");
+    assert.equal(projectedRun.progress, 100);
+    assert.equal(projectedPhase.status, "completed");
+    assert.deepEqual(projectedPhase.outputObjectIds, [output.objectId]);
     await assert.rejects(engine.transitionWorkflow(runId, "running"), /Invalid workflow transition/);
     await assert.rejects(engine.transitionStep(stepRunId, "running"), /Invalid step transition/);
     await assert.rejects(store.pool.query("UPDATE qwatch_core.workflow_runs SET status='running',completed_at=NULL WHERE run_id=$1", [runId]), /invalid workflow_runs transition/);
     await assert.rejects(store.pool.query("DELETE FROM qwatch_core.run_transitions WHERE entity_id=$1", [stepRunId]), /immutable records cannot be updated or deleted/);
+    await assert.rejects(store.pool.query("DELETE FROM qwatch_core.registered_artifacts WHERE artifact_id=$1", [`artifact-${suffix}`]), /immutable records cannot be updated or deleted/);
   } finally {
     await store.close();
   }

@@ -131,4 +131,12 @@ test("declares immutable PostgreSQL records with non-null logical scope keys", a
   assert.match(runEngineMigration, /CREATE TABLE qwatch_core\.run_transitions/);
   assert.match(runEngineMigration, /enforce_generic_run_transition/);
   assert.equal((runEngineMigration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 4);
+  const schedulerMigration = await readFile(new URL("../migrations/010_scheduler_projections.sql", import.meta.url), "utf8");
+  assert.match(schedulerMigration, /publication_token/);
+  assert.match(schedulerMigration, /CREATE TABLE qwatch_core\.run_attempts/);
+  assert.match(schedulerMigration, /CREATE TABLE qwatch_core\.registered_artifacts/);
+  assert.match(schedulerMigration, /CREATE TABLE qwatch_core\.compat_dao_runs/);
+  assert.match(schedulerMigration, /CREATE TABLE qwatch_core\.compat_run_phases/);
+  const heartbeatMigration = await readFile(new URL("../migrations/011_nonterminal_lease_heartbeats.sql", import.meta.url), "utf8");
+  assert.match(heartbeatMigration, /NEW\.status=OLD\.status AND OLD\.status IN \('pending','ready','running'\)/);
 });

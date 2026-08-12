@@ -3,6 +3,7 @@ import { bootstrapFabricFoundry } from "./bootstrap-fabric-foundry.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
 import { bootstrapRepositoryRunner } from "./bootstrap-repository-runner.mjs";
 import { bootstrapRunEngine } from "./bootstrap-run-engine.mjs";
+import { bootstrapScheduler } from "./bootstrap-scheduler.mjs";
 import { bootstrapToolCatalog } from "./bootstrap-tool-catalog.mjs";
 import { FabricProtectedClient, FabricRecoveryService } from "./fabric-recovery.mjs";
 import { FabricRunnerClient } from "./fabric-runner.mjs";
@@ -25,6 +26,7 @@ await bootstrapToolCatalog(store);
 await bootstrapFabricFoundry(store);
 await bootstrapRepositoryRunner(store);
 await bootstrapRunEngine(store);
+await bootstrapScheduler(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });

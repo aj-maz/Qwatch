@@ -2319,7 +2319,7 @@ Rules for completing a milestone:
 ### Stage 8: generic workflow execution
 
 - [x] **M8A — Generic Run Engine and legacy recipe.** Implement WorkflowRun/StepRun/CapabilityRun state machines and encode the exact eight-phase order, skip gates, inputs, outputs, and immutable checkpoints as `qwatch.workflow.legacy-bootstrap@1`. Gate: state/invariant tests and exact recipe comparison pass. Report: `docs/implementation-reports/M8A-generic-run-engine-recipe.md`.
-- [ ] **M8B — Scheduler, retry, cancellation, and projections.** Add leases, stale-first recovery, publication fencing, bounded concurrency, restart/retry semantics, propagated cancellation, artifact registration, and live `daoRuns`/`runPhases` projections. Gate: death at every step boundary, corrupt checkpoint rebuild, late-worker fencing, and cancellation scenarios pass.
+- [x] **M8B — Scheduler, retry, cancellation, and projections.** Add leases, stale-first recovery, publication fencing, bounded concurrency, restart/retry semantics, propagated cancellation, artifact registration, and live `daoRuns`/`runPhases` projections. Gate: death at every step boundary, corrupt checkpoint rebuild, late-worker fencing, and cancellation scenarios pass. Report: `docs/implementation-reports/M8B-scheduler-retry-projections.md`.
 
 ### Stage 9: domain-family cutovers
 
