@@ -28,7 +28,7 @@ function fixture() {
     graphApi: { getForRun: "knowledgeGraph:getForRun" },
     rpcApi: { consumeStaged: "rpcProviders:consumeStaged", clearStagedFingerprint: "rpcProviders:clearStagedFingerprint", upsert: "rpcProviders:upsert", forget: "rpcProviders:forget" },
     repoRunnerUrl: "http://repo-runner:4600",
-    runnerToken: "runner-token",
+    coreGatewayToken: "core-gateway-token",
     daoServiceToken: "dao-token",
     rpcProviders: {
       get(chainId) { return { chainId, id: `provider-${chainId}`, kind: "discovered_public", endpointHost: "example-rpc.invalid" }; },
@@ -129,7 +129,7 @@ test("pins runner calls to repository data owned by the selected run", async () 
   assert.equal(calls[0].body.repositories[1].workspaceKey, "example--sdk");
   assert.equal(calls[0].body.evmVersion, "paris");
   assert.equal(calls[0].body.optimizerRuns, 10_000);
-  assert.equal(calls[0].headers["X-Qwatch-Runner-Token"], "runner-token");
+  assert.equal(calls[0].headers.Authorization, "Bearer core-gateway-token");
 });
 
 test("persists related repository evidence through a bounded successor-run action", async () => {

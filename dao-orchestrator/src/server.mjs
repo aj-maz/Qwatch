@@ -17,7 +17,6 @@ const requiredEnvironment = [
   "INTERNAL_AGENT_TOKEN",
   "DAO_CAPABILITY_TOKEN",
   "REPO_RUNNER_URL",
-  "RUNNER_TOKEN",
 ];
 for (const name of requiredEnvironment) if (!process.env[name]) throw new Error(`${name} is required`);
 
@@ -25,6 +24,7 @@ const port = Number(process.env.PORT ?? 4700);
 const pollMs = Number(process.env.POLL_MS ?? 2_000);
 const leaseMs = 60_000;
 const maxConcurrentRuns = Math.max(1, Math.min(8, Number(process.env.MAX_CONCURRENT_RUNS ?? 4)));
+const acceptNewRuns = process.env.LEGACY_ACCEPT_NEW_RUNS !== "false";
 // A container owns its leases across node --watch/process restarts. Active run IDs
 // prevent the same live process from reclaiming work it is already executing.
 const workerId = process.env.WORKER_ID ?? hostname();
@@ -86,7 +86,7 @@ const context = {
   internalAgentToken: process.env.INTERNAL_AGENT_TOKEN,
   capabilityToken: process.env.DAO_CAPABILITY_TOKEN,
   repoRunnerUrl: process.env.REPO_RUNNER_URL,
-  runnerToken: process.env.RUNNER_TOKEN,
+  coreGatewayToken: process.env.CORE_MIRROR_TOKEN,
   daoApi: api.daoRuns,
   graphApi: api.knowledgeGraph,
   rpcApi: api.rpcProviders,
@@ -459,7 +459,7 @@ async function processRun(run) {
 async function workLoop() {
   while (true) {
     try {
-      while (activeRunIds.size < maxConcurrentRuns) {
+      while (acceptNewRuns && activeRunIds.size < maxConcurrentRuns) {
         const run = await convex.mutation(api.daoRuns.claimNext, {
           token: context.daoServiceToken,
           workerId,
@@ -481,7 +481,7 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host ?? "localhost"}`);
   try {
     if (request.method === "GET" && url.pathname === "/health") {
-      sendJson(response, 200, { ok: true, workerId, activeRunIds: [...activeRunIds], maxConcurrentRuns });
+      sendJson(response, 200, { ok: true, workerId, activeRunIds: [...activeRunIds], maxConcurrentRuns, acceptNewRuns });
       return;
     }
     if (request.method === "GET" && url.pathname === "/internal/capabilities") {

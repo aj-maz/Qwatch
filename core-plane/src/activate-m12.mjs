@@ -1,0 +1,6 @@
+import { bootstrapM12Seal, M12_WORLD_ID } from "./bootstrap-m12-seal.mjs";
+import { buildM12CompletionEvidence } from "./m12-completion-suite.mjs";
+import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
+
+const databaseUrl = process.env.CORE_DATABASE_URL; const objectRoot = process.env.CORE_OBJECT_ROOT ?? "/core-objects"; if (!databaseUrl) throw new Error("CORE_DATABASE_URL is required"); const store = new PostgresPreservationStore({ databaseUrl, objectRoot });
+try { await store.initialize(); const active = await store.getActiveWorld({ kind: "installation" }); if (active?.worldRevisionId === M12_WORLD_ID) console.log(JSON.stringify({ alreadyActive: true, worldRevisionId: M12_WORLD_ID })); else { const evidence = await buildM12CompletionEvidence(store); const result = await bootstrapM12Seal(store, { activate: true, completionObjectId: evidence.object.objectId }); console.log(JSON.stringify({ worldRevisionId: result.world.worldRevisionId, completionObjectId: evidence.object.objectId, legacyArchiveObjectId: evidence.archive.objectId, conformanceReportHash: evidence.conformance.reportHash, completedRequirements: evidence.report.completion.length, completedScenarios: evidence.report.scenarios.length, activated: result.activated })); } } finally { await store.close(); }

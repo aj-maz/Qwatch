@@ -1,0 +1,87 @@
+services:
+  core-postgres:
+    environment:
+      POSTGRES_PASSWORD: ${QWATCH_CORE_DB_PASSWORD:?required}
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${QWATCH_PROJECTION_DB_PASSWORD:?required}
+    ports: !reset []
+  convex-backend:
+    environment:
+      INSTANCE_SECRET: ${QWATCH_CONVEX_INSTANCE_SECRET:?required}
+      POSTGRES_URL: postgresql://convex:${QWATCH_PROJECTION_DB_PASSWORD:?required}@postgres:5432
+    ports: !reset []
+  convex-init:
+    profiles: [migration]
+    environment:
+      INSTANCE_SECRET: ${QWATCH_CONVEX_INSTANCE_SECRET:?required}
+  convex-dashboard:
+    profiles: [development-only]
+    ports: !reset []
+  agent-api:
+    command: ["npm", "start"]
+    environment:
+      DAO_SERVICE_TOKEN: ${QWATCH_DAO_SERVICE_TOKEN:?required}
+      INTERNAL_AGENT_TOKEN: ${QWATCH_INTERNAL_AGENT_TOKEN:?required}
+      QWATCH_TOOL_GATEWAY_TOKEN: ${QWATCH_CORE_MIRROR_TOKEN:?required}
+      CORE_MIRROR_TOKEN: ${QWATCH_CORE_MIRROR_TOKEN:?required}
+    volumes: !override
+      - codex-home:/codex-home
+      - repo-work:/dao-workspaces:ro
+      - analysis-data:/dao-analysis:ro
+    depends_on: !override
+      convex-backend:
+        condition: service_healthy
+      world-router:
+        condition: service_healthy
+  world-router:
+    environment:
+      CORE_DATABASE_URL: postgresql://qwatch_core:${QWATCH_CORE_DB_PASSWORD:?required}@core-postgres:5432/qwatch_core
+      CORE_MIRROR_TOKEN: ${QWATCH_CORE_MIRROR_TOKEN:?required}
+      LEGACY_CAPABILITY_TOKEN: ${QWATCH_LEGACY_READ_TOKEN:?required}
+      FABRIC_GATEWAY_TOKEN: ${QWATCH_FABRIC_GATEWAY_TOKEN:?required}
+      LEGACY_RUNTIME_SEALED: "true"
+      M12_CONFORMANCE_REPORT_HASH: ${QWATCH_M12_CONFORMANCE_REPORT_HASH:?required}
+      M12_LEGACY_ARCHIVE_OBJECT_ID: ${QWATCH_M12_LEGACY_ARCHIVE_OBJECT_ID:?required}
+    depends_on: !override
+      core-postgres:
+        condition: service_healthy
+      fabric-gateway:
+        condition: service_healthy
+  fabric-gateway:
+    environment:
+      FABRIC_GATEWAY_TOKEN: ${QWATCH_FABRIC_GATEWAY_TOKEN:?required}
+      FABRIC_RUNNER_TOKEN: ${QWATCH_RUNNER_TOKEN:?required}
+  repo-runner:
+    profiles: [legacy-recovery]
+    environment:
+      RUNNER_TOKEN: ${QWATCH_RUNNER_TOKEN:?required}
+    volumes: !override
+      - repo-work:/work
+  dao-orchestrator:
+    profiles: [legacy-recovery]
+    command: ["npm", "start"]
+    environment:
+      DAO_SERVICE_TOKEN: ${QWATCH_DAO_SERVICE_TOKEN:?required}
+      CORE_MIRROR_TOKEN: ${QWATCH_CORE_MIRROR_TOKEN:?required}
+      INTERNAL_AGENT_TOKEN: ${QWATCH_INTERNAL_AGENT_TOKEN:?required}
+      DAO_CAPABILITY_TOKEN: ${QWATCH_LEGACY_READ_TOKEN:?required}
+      LEGACY_ACCEPT_NEW_RUNS: "false"
+    volumes: !override
+      - analysis-data:/analysis
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      args:
+        VITE_CONVEX_URL: ${QWATCH_PUBLIC_CONVEX_URL:?required}
+    environment:
+      AGENT_API_URL: http://world-router:4400
+      CHOKIDAR_USEPOLLING: null
+      DAO_SERVICE_TOKEN: null
+    depends_on: !override
+      agent-api:
+        condition: service_healthy
+      world-router:
+        condition: service_healthy
+    volumes: !reset []

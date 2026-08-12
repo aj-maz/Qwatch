@@ -32,7 +32,7 @@ function boundedInteger(value, fallback, minimum, maximum) {
 }
 
 function runnerHeaders(context) {
-  return { "X-Qwatch-Runner-Token": context.runnerToken };
+  return { Authorization: `Bearer ${context.coreGatewayToken}` };
 }
 
 function artifactSummary(artifact) {

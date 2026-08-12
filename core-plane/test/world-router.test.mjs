@@ -204,6 +204,10 @@ test("publishes authenticated journal-first shadow mutations", async () => {
   assert.equal(event.eventType, "legacy.messages.upserted");
 });
 
+test("sealed runtime rejects application shadow writes before projection mutation", async () => {
+  const upstream = createServer((_request, response) => response.end("unused")); const store = await coreStore(); await bootstrapLegacyWorld(store); const legacyWriteSeal = { authorizeWrite() { throw new Error("Legacy runtime is sealed read-only; only event-backed compatibility projection writes are allowed"); } }; const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), mirrorToken: "seal-token", legacyWriteSeal }); const routerUrl = await listen(router.server); const response = await fetch(`${routerUrl}/internal/core/shadow-mutations`, { method: "POST", headers: { authorization: "Bearer seal-token", "content-type": "application/json" }, body: JSON.stringify({ operation: "upsert" }) }); assert.equal(response.status, 400); assert.match((await response.json()).error, /sealed read-only/);
+});
+
 test("authenticates AgentRun lifecycle persistence through the Core boundary", async () => {
   const upstream = createServer((_request, response) => response.end("unused"));
   const store = await coreStore();
@@ -299,10 +303,10 @@ test("proxies the authenticated Fabric runner and publishes verified artifact by
       return { status: 200, value: { profile, artifact: { relativePath: "runs/run-0001/artifacts/intake/repo-profile.json", contentHash: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, mimeType: "application/json" } } };
     },
   };
-  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), runnerToken: "runner-token", fabricRunner });
+  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), mirrorToken: "core-token", fabricRunner });
   const routerUrl = await listen(router.server);
   assert.equal((await fetch(`${routerUrl}/internal/core/runner/tasks/intake`, { method: "POST", body: "{}" })).status, 401);
-  const response = await fetch(`${routerUrl}/internal/core/runner/tasks/intake`, { method: "POST", headers: { "x-qwatch-runner-token": "runner-token", "content-type": "application/json" }, body: JSON.stringify({ runId: "run-0001" }) });
+  const response = await fetch(`${routerUrl}/internal/core/runner/tasks/intake`, { method: "POST", headers: { authorization: "Bearer core-token", "content-type": "application/json" }, body: JSON.stringify({ runId: "run-0001" }) });
   assert.equal(response.status, 200);
   const value = await response.json();
   assert.equal(value.artifact.objectId, `sha256:${value.artifact.contentHash}`);

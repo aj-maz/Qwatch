@@ -177,7 +177,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, runnerToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null, fabricRecovery = null, fabricRunner = null }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null, fabricRecovery = null, fabricRunner = null, legacyWriteSeal = null }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -247,12 +247,13 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, runn
       }
       try {
         const input = JSON.parse((await collectRequest(request)).toString("utf8"));
+        legacyWriteSeal?.authorizeWrite({ actor: request.headers["x-qwatch-write-actor"] ?? "legacy-service", target: "compatibility-projection", operation: input.operation, sourceEventId: input.sourceEventId, sourceObjectId: input.sourceObjectId });
         const result = await publishShadowMutation(store, input);
         lastMirrorError = null;
         response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store", "x-qwatch-correlation-id": input.correlationId });
         response.end(JSON.stringify(result));
       } catch (error) {
-        if (/Shadow|mutationId|legacyId|_creationTime|endpoint secrets|World revision/.test(error?.message ?? "")) {
+        if (/Shadow|mutationId|legacyId|_creationTime|endpoint secrets|World revision|sealed read-only/.test(error?.message ?? "")) {
           response.writeHead(400, { "content-type": "application/json", "cache-control": "no-store" });
           response.end(JSON.stringify({ error: error.message }));
         } else {
@@ -294,9 +295,9 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, runn
       return;
     }
     if (request.method === "POST" && runnerMatch) {
-      if (!runnerToken || !constantTimeEqual(request.headers["x-qwatch-runner-token"], runnerToken)) {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
         response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
-        response.end(JSON.stringify({ error: "Unauthorized runner request" }));
+        response.end(JSON.stringify({ error: "Unauthorized Core runner request" }));
         return;
       }
       if (!fabricRunner) {
