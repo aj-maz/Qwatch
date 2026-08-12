@@ -98,6 +98,32 @@ export function validateAgentRunUpdate(input) {
       startedAt: isoTimestamp(input.startedAt, "startedAt"),
     };
   }
+  if (action === "checkpoint") {
+    const turnIds = safeArray(input.turnIds ?? [], "turnIds").map((value) => requiredString(value, "turnId"));
+    if (turnIds.length > 100) throw new Error("Invalid AgentRun turnIds");
+    return {
+      action,
+      agentRunId,
+      resolvedModel: requiredString(input.resolvedModel, "resolvedModel"),
+      threadId: requiredString(input.threadId, "threadId"),
+      turnIds,
+      toolLineage: boundedToolLineage(input.toolLineage),
+      tokenUsage: numericObject(input.tokenUsage ?? {}, "tokenUsage"),
+      checkpointedAt: isoTimestamp(input.checkpointedAt, "checkpointedAt"),
+    };
+  }
+  if (action === "signal") {
+    const signalKind = requiredString(input.signalKind, "signalKind", 32);
+    if (!["message", "steer", "interrupt"].includes(signalKind)) throw new Error("Invalid AgentRun signalKind");
+    return {
+      action,
+      agentRunId,
+      signalId: requiredString(input.signalId, "signalId"),
+      signalKind,
+      content: jsonValue(input.content ?? null, "signal content"),
+      recordedAt: isoTimestamp(input.recordedAt, "recordedAt"),
+    };
+  }
   if (action === "finish") {
     const status = requiredString(input.status, "status", 32);
     if (!TERMINAL_STATUSES.has(status)) throw new Error("Invalid AgentRun terminal status");
@@ -213,6 +239,33 @@ export async function recordAgentRunUpdate(store, rawInput) {
   const existing = await store.pool.query("SELECT * FROM qwatch_core.agent_runs WHERE agent_run_id=$1", [input.agentRunId]);
   if (!existing.rowCount) throw new Error(`Unknown AgentRun: ${input.agentRunId}`);
   const before = existing.rows[0];
+  if (input.action === "checkpoint") {
+    if (before.status !== "running") throw new Error(`Cannot checkpoint terminal AgentRun: ${input.agentRunId}`);
+    const payload = await store.putObject({
+      bytes: canonicalJson({ schemaVersion: "qwatch-agent-run-checkpoint-v1", threadId: input.threadId, turnIds: input.turnIds, resolvedModel: input.resolvedModel, toolLineage: input.toolLineage, tokenUsage: input.tokenUsage }, true),
+      mediaType: "application/json",
+      createdAt: input.checkpointedAt,
+      createdByRunId: input.agentRunId,
+      provenance: { kind: "agent-run-checkpoint", agentRunId: input.agentRunId },
+    });
+    const eventId = `agent-run-${sha256(`${input.agentRunId}\0checkpoint\0${input.turnIds.join("\0")}`).slice(0, 40)}`;
+    const scope = before.scope_kind === "installation" ? { kind: "installation" } : { kind: before.scope_kind, id: before.scope_id };
+    await appendEventOnce(store, { eventId, eventType: "agent.run.checkpointed", scope, worldRevisionId: before.world_revision_id, actor: { kind: "agent-broker", profileVersion: before.profile_version }, correlationId: before.correlation_id, payloadObjectId: payload.objectId, occurredAt: input.checkpointedAt, recordedAt: input.checkpointedAt, provenance: { adapter: "kernel.agent-broker@1", agentRunId: input.agentRunId } });
+    const updated = await store.pool.query(
+      "UPDATE qwatch_core.agent_runs SET thread_id=$2,turn_ids=$3,tool_lineage=$4,token_usage=$5,resolved_model=$6,checkpointed_at=$7 WHERE agent_run_id=$1 AND status='running' RETURNING *",
+      [input.agentRunId, input.threadId, JSON.stringify(input.turnIds), JSON.stringify(input.toolLineage), JSON.stringify(input.tokenUsage), input.resolvedModel, input.checkpointedAt],
+    );
+    if (!updated.rowCount) throw new Error(`Cannot checkpoint terminal AgentRun: ${input.agentRunId}`);
+    return { ...rowResult(updated.rows[0]), eventId };
+  }
+  if (input.action === "signal") {
+    if (before.status !== "running") throw new Error(`Cannot signal terminal AgentRun: ${input.agentRunId}`);
+    const payload = await store.putObject({ bytes: canonicalJson({ schemaVersion: "qwatch-agent-run-signal-v1", signalKind: input.signalKind, content: input.content }, true), mediaType: "application/json", createdAt: input.recordedAt, createdByRunId: input.agentRunId, provenance: { kind: "agent-run-signal", agentRunId: input.agentRunId, signalId: input.signalId } });
+    const eventId = `agent-run-${sha256(`${input.agentRunId}\0signal\0${input.signalId}`).slice(0, 40)}`;
+    const scope = before.scope_kind === "installation" ? { kind: "installation" } : { kind: before.scope_kind, id: before.scope_id };
+    await appendEventOnce(store, { eventId, eventType: `agent.run.${input.signalKind}.received`, scope, worldRevisionId: before.world_revision_id, actor: { kind: "agent-broker" }, correlationId: before.correlation_id, payloadObjectId: payload.objectId, occurredAt: input.recordedAt, recordedAt: input.recordedAt, provenance: { adapter: "kernel.agent-broker@1", agentRunId: input.agentRunId, signalId: input.signalId } });
+    return { ...rowResult(before), eventId };
+  }
   const outputObject = input.output === null ? null : await store.putObject({
     bytes: canonicalJson({ schemaVersion: "qwatch-agent-run-output-v1", output: input.output }, true),
     mediaType: "application/json",
@@ -260,4 +313,34 @@ export async function recordAgentRunUpdate(store, rawInput) {
   const row = updated.rowCount ? updated.rows[0] : (await store.pool.query("SELECT * FROM qwatch_core.agent_runs WHERE agent_run_id=$1", [input.agentRunId])).rows[0];
   if (!terminalMatches(row, input, outputObject?.objectId ?? null, errorObject?.objectId ?? null)) throw new Error(`Conflicting terminal AgentRun update: ${input.agentRunId}`);
   return { ...rowResult(row), alreadyRecorded: !updated.rowCount, eventId };
+}
+
+export async function listRecoverableAgentRuns(store, { limit = 500 } = {}) {
+  const boundedLimit = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 1000) : 500;
+  const result = await store.pool.query("SELECT * FROM qwatch_core.agent_runs WHERE status='running' ORDER BY started_at,agent_run_id LIMIT $1", [boundedLimit]);
+  const runs = [];
+  for (const row of result.rows) {
+    const inputEnvelope = JSON.parse((await store.getObject(row.input_object_id)).bytes.toString("utf8"));
+    runs.push({
+      agentRunId: row.agent_run_id,
+      parentAgentRunId: row.parent_agent_run_id,
+      rootAgentRunId: row.root_agent_run_id,
+      correlationId: row.correlation_id,
+      taskKind: row.task_kind,
+      profileVersion: row.profile_version,
+      modelTier: row.model_tier,
+      requestedModel: row.requested_model,
+      resolvedModel: row.resolved_model,
+      reasoningEffort: row.reasoning_effort,
+      worldRevisionId: row.world_revision_id,
+      scope: row.scope_kind === "installation" ? { kind: "installation" } : { kind: row.scope_kind, id: row.scope_id },
+      threadId: row.thread_id,
+      turnIds: row.turn_ids,
+      input: inputEnvelope.input,
+      startedAt: new Date(row.started_at).toISOString(),
+      checkpointedAt: row.checkpointed_at ? new Date(row.checkpointed_at).toISOString() : null,
+      recoveryStatus: "waiting_recovery",
+    });
+  }
+  return runs;
 }

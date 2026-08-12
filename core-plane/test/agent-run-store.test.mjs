@@ -20,6 +20,8 @@ test("validates pinned AgentRun starts and bounded terminal telemetry", () => {
   });
   assert.equal(finished.status, "completed");
   assert.equal(finished.durationMs, 20);
+  assert.equal(validateAgentRunUpdate({ action: "checkpoint", agentRunId: "agent-run-fixture", resolvedModel: "gpt-fixture-sol", threadId: "thread-fixture", turnIds: ["turn-fixture"], tokenUsage: { inputTokens: 1 }, checkpointedAt: "2026-08-12T12:00:00.010Z" }).action, "checkpoint");
+  assert.equal(validateAgentRunUpdate({ action: "signal", agentRunId: "agent-run-fixture", signalId: "signal-fixture", signalKind: "steer", content: { message: "focus" }, recordedAt: "2026-08-12T12:00:00.015Z" }).signalKind, "steer");
 });
 
 test("rejects unpinned or malformed AgentRun lifecycle updates", () => {

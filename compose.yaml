@@ -113,6 +113,8 @@ services:
         condition: service_healthy
       dao-orchestrator:
         condition: service_healthy
+      world-router:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -147,15 +149,13 @@ services:
     depends_on:
       core-postgres:
         condition: service_healthy
-      agent-api:
-        condition: service_healthy
     healthcheck:
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://localhost:4400/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+          "fetch('http://localhost:4400/health/live').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
         ]
       interval: 5s
       timeout: 3s

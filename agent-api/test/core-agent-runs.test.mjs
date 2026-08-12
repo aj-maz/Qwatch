@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { postCoreAgentRunUpdate } from "../src/core-agent-runs.mjs";
+import { getCoreRecoverableAgentRuns, postCoreAgentRunUpdate } from "../src/core-agent-runs.mjs";
 
 test("publishes authenticated AgentRun lifecycle updates", async () => {
   const requests = [];
@@ -22,4 +22,17 @@ test("publishes authenticated AgentRun lifecycle updates", async () => {
 test("rejects missing configuration and Core failures", async () => {
   await assert.rejects(postCoreAgentRunUpdate({ update: {} }), /not configured/);
   await assert.rejects(postCoreAgentRunUpdate({ url: "http://core.invalid", token: "token", update: {}, fetchImpl: async () => new Response("no", { status: 503 }) }), /HTTP 503/);
+});
+
+test("loads authenticated recoverable AgentRun envelopes", async () => {
+  const runs = await getCoreRecoverableAgentRuns({
+    url: "http://core.invalid/internal/core/agent-runs",
+    token: "core-token",
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.method, "GET");
+      assert.equal(options.headers.authorization, "Bearer core-token");
+      return new Response(JSON.stringify({ runs: [{ agentRunId: "agent-run-recovered" }] }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.deepEqual(runs, [{ agentRunId: "agent-run-recovered" }]);
 });

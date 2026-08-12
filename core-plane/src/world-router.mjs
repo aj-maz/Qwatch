@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
-import { recordAgentRunUpdate } from "./agent-run-store.mjs";
+import { listRecoverableAgentRuns, recordAgentRunUpdate } from "./agent-run-store.mjs";
 import { publishShadowMutation } from "./shadow-projection.mjs";
 
 const MAX_MIRROR_BODY_BYTES = 2 * 1024 * 1024;
@@ -175,7 +175,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -189,14 +189,16 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
     if (request.method === "GET" && request.url === "/health/ready") {
       try {
         const active = await store.getActiveWorld({ kind: "installation" });
-        const status = ready && active && lastMirrorError === null ? 200 : 503;
+        const upstreamHealth = await fetch(new URL("/health", upstream), { signal: AbortSignal.timeout(1_000) }).catch(() => null);
+        const upstreamReady = upstreamHealth?.ok === true;
+        const status = ready && active && lastMirrorError === null && upstreamReady ? 200 : 503;
         response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-        response.end(JSON.stringify({ ok: status === 200, worldRevisionId: active?.worldRevisionId ?? null, mirrorHealthy: lastMirrorError === null }));
+        response.end(JSON.stringify({ ok: status === 200, worldRevisionId: active?.worldRevisionId ?? null, mirrorHealthy: lastMirrorError === null, agentBrokerReady: upstreamReady }));
       } catch (error) {
         lastMirrorError = error;
         onMirrorError(error);
         response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
-        response.end(JSON.stringify({ ok: false, worldRevisionId: null, mirrorHealthy: false }));
+        response.end(JSON.stringify({ ok: false, worldRevisionId: null, mirrorHealthy: false, agentBrokerReady: false }));
       }
       return;
     }
@@ -257,6 +259,25 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
           response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
           response.end(JSON.stringify({ error: "Core shadow publication unavailable" }));
         }
+      }
+      return;
+    }
+
+    if (request.method === "GET" && new URL(request.url, "http://core.invalid").pathname === "/internal/core/agent-runs") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      try {
+        const runs = await listAgentRuns(store);
+        response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ runs }));
+      } catch (error) {
+        lastMirrorError = error;
+        onMirrorError(error);
+        response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Core AgentRun recovery unavailable" }));
       }
       return;
     }

@@ -10,6 +10,7 @@ COPY agent-api/package.json agent-api/package-lock.json ./
 RUN npm ci
 
 COPY agent-api/src ./src
+COPY shared /shared
 COPY convex/_generated ./convex/_generated
 COPY dashboard /dashboard
 

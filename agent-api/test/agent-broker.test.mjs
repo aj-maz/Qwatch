@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { AgentBroker, resolveLegacyAgentModel } from "../src/agent-broker.mjs";
+import { AgentBroker, resolveLegacyAgentModel, validateAgentTask } from "../src/agent-broker.mjs";
 
 class FakeRuntime extends EventEmitter {
   webSearchEnabled = true;
@@ -11,7 +11,11 @@ class FakeRuntime extends EventEmitter {
   async start() { this.calls.push(["start"]); }
   async call(method, params) {
     this.calls.push([method, params]);
-    return { data: [{ id: "gpt-fixture-sol", model: "gpt-fixture-sol", isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }] };
+    return { data: [
+      { id: "gpt-fixture-sol", model: "gpt-fixture-sol", isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] },
+      { id: "gpt-fixture-terra", model: "gpt-fixture-terra", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] },
+      { id: "gpt-fixture-luna", model: "gpt-fixture-luna", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }] },
+    ] };
   }
   async getAccount() { return { account: { type: "chatgpt" } }; }
   async startDeviceLogin() { return { loginId: "login" }; }
@@ -35,6 +39,15 @@ class FakeRuntime extends EventEmitter {
   async dashboardSpec(args) { return await this.#complete("dashboardSpec", args); }
   async feedbackDraft(args) { return await this.#complete("feedbackDraft", args); }
   async analysisTask(args) { return await this.#complete("analysisTask", args); }
+  async agentTask(args) {
+    this.calls.push(["agentTask", args]);
+    args.agentTelemetry.threadId = `thread-${args.profile.modelTier}`;
+    args.agentTelemetry.turnIds.push(`turn-${args.profile.modelTier}`);
+    await args.agentTelemetry.onCheckpoint?.();
+    return { threadId: args.agentTelemetry.threadId, reply: `${args.profile.modelTier}:${args.agentTelemetry.reasoningEffort}` };
+  }
+  async steerAgentTask(args) { this.calls.push(["steerAgentTask", args]); return {}; }
+  async interruptAgentTask(args) { this.calls.push(["interruptAgentTask", args]); return {}; }
 }
 
 test("resolves the legacy Sol-medium profile from discovered models", () => {
@@ -97,4 +110,72 @@ test("fails closed before invocation and records runtime failures without raw er
   const unavailable = new AgentBroker({ runtime: new FakeRuntime(), publisher: async () => { throw new Error("Core unavailable"); } });
   await unavailable.start();
   await assert.rejects(unavailable.chat({ message: "never invoked" }), /Core unavailable/);
+});
+
+test("launches typed Luna, Terra, and Sol children with explicit efforts", async () => {
+  const runtime = new FakeRuntime();
+  const updates = [];
+  const broker = new AgentBroker({ runtime, publisher: async (update) => { updates.push(structuredClone(update)); return {}; } });
+  await broker.start();
+  const children = await broker.spawnMany([
+    { parentAgentRunId: "root-run", rootAgentRunId: "root-run", profileVersion: "qwatch.agent.replay-worker@1", objective: "Replay fixture", reasoningEffort: "low" },
+    { parentAgentRunId: "root-run", rootAgentRunId: "root-run", profileVersion: "qwatch.agent.capability-builder@1", objective: "Build fixture", reasoningEffort: "high" },
+    { parentAgentRunId: "root-run", rootAgentRunId: "root-run", profileVersion: "qwatch.agent.adversarial-reviewer@1", objective: "Falsify fixture", reasoningEffort: "xhigh" },
+  ]);
+  const results = await Promise.all(children.map((child) => broker.await(child.taskId)));
+  assert.deepEqual(children.map(({ modelTier, reasoningEffort }) => ({ modelTier, reasoningEffort })), [
+    { modelTier: "luna", reasoningEffort: "low" },
+    { modelTier: "terra", reasoningEffort: "high" },
+    { modelTier: "sol", reasoningEffort: "xhigh" },
+  ]);
+  assert(results.every((result) => result.status === "completed"));
+  assert.equal(updates.filter((update) => update.action === "start").length, 3);
+  assert.equal(updates.filter((update) => update.action === "checkpoint").length, 3);
+  assert.equal(updates.filter((update) => update.action === "finish").length, 3);
+  assert.deepEqual(updates.filter((update) => update.action === "start").map((update) => update.parentAgentRunId), ["root-run", "root-run", "root-run"]);
+});
+
+test("validates tasks and delivers message, steer, and interrupt to an active child", async () => {
+  assert.throws(() => validateAgentTask({ parentAgentRunId: "root", rootAgentRunId: "root", profileVersion: "missing@1", objective: "x" }), /Unknown AgentTask profile/);
+  assert.throws(() => validateAgentTask({ parentAgentRunId: "root", rootAgentRunId: "root", profileVersion: "qwatch.agent.replay-worker@1", objective: "x", reasoningEffort: "high" }), /does not permit high/);
+  const runtime = new FakeRuntime();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  runtime.agentTask = async (args) => {
+    args.agentTelemetry.threadId = "thread-active";
+    args.agentTelemetry.turnIds.push("turn-active");
+    await args.agentTelemetry.onCheckpoint?.();
+    await gate;
+    return { threadId: "thread-active", reply: "done" };
+  };
+  const updates = [];
+  const broker = new AgentBroker({ runtime, publisher: async (update) => { updates.push(update); return {}; } });
+  await broker.start();
+  const child = await broker.spawn({ parentAgentRunId: "root-run", rootAgentRunId: "root-run", profileVersion: "qwatch.agent.capability-builder@1", objective: "Wait for coordination" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await broker.message(child.taskId, "Additional context")).status, "delivered");
+  assert.equal((await broker.steer(child.taskId, "Change emphasis")).status, "delivered");
+  assert.equal((await broker.interrupt(child.taskId)).status, "delivered");
+  release();
+  await broker.await(child.taskId);
+  assert.equal(runtime.calls.filter(([method]) => method === "steerAgentTask").length, 2);
+  assert.equal(runtime.calls.filter(([method]) => method === "interruptAgentTask").length, 1);
+  assert.deepEqual(updates.filter((update) => update.action === "signal").map((update) => update.signalKind), ["message", "steer", "interrupt"]);
+});
+
+test("persists coordination signals and reconstructs waiting work after restart", async () => {
+  const runtime = new FakeRuntime();
+  const updates = [];
+  const broker = new AgentBroker({
+    runtime,
+    publisher: async (update) => { updates.push(update); return {}; },
+    recoveryLoader: async () => [{ agentRunId: "agent-run-recovered", parentAgentRunId: "root-run", rootAgentRunId: "root-run", profileVersion: "qwatch.agent.capability-builder@1", taskKind: "delegated:qwatch.agent.capability-builder", threadId: "thread-recovered", turnIds: ["turn-recovered"], input: { objective: "Resume me" }, recoveryStatus: "waiting_recovery" }],
+  });
+  await broker.start();
+  assert.equal(broker.recoveredTasks().length, 1);
+  assert.equal((await broker.await("agent-run-recovered")).status, "waiting_recovery");
+  assert.equal((await broker.message("agent-run-recovered", "Continue when resumed")).status, "queued_for_recovery");
+  assert.equal(updates[0].action, "signal");
+  assert.equal(updates[0].signalKind, "message");
+  assert.equal(broker.inspect("agent-run-recovered").recovered, true);
 });

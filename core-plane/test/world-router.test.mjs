@@ -216,6 +216,7 @@ test("authenticates AgentRun lifecycle persistence through the Core boundary", a
       updates.push(update);
       return { agentRunId: update.agentRunId, status: update.action === "start" ? "running" : update.status, worldRevisionId: LEGACY_WORLD_ID };
     },
+    listAgentRuns: async () => [{ agentRunId: "agent-run-recovered", recoveryStatus: "waiting_recovery" }],
   });
   router.markReady();
   const routerUrl = await listen(router.server);
@@ -225,4 +226,8 @@ test("authenticates AgentRun lifecycle persistence through the Core boundary", a
   assert.equal(response.status, 201);
   assert.equal(response.headers.get("x-qwatch-world-revision-id"), LEGACY_WORLD_ID);
   assert.deepEqual(updates, [update]);
+  assert.equal((await fetch(`${routerUrl}/internal/core/agent-runs`)).status, 401);
+  const recovered = await fetch(`${routerUrl}/internal/core/agent-runs`, { headers: { authorization: "Bearer agent-run-token" } });
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(await recovered.json(), { runs: [{ agentRunId: "agent-run-recovered", recoveryStatus: "waiting_recovery" }] });
 });

@@ -1,3 +1,4 @@
+import { bootstrapAgentProfiles } from "./bootstrap-agent-profiles.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
 import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
@@ -11,6 +12,7 @@ if (!databaseUrl) throw new Error("CORE_DATABASE_URL is required");
 
 const store = new PostgresPreservationStore({ databaseUrl, objectRoot });
 await store.initialize();
+await bootstrapAgentProfiles(store);
 await bootstrapLegacyWorld(store);
 
 const router = createWorldRouter({

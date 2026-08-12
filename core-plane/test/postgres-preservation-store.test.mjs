@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { PostgresPreservationStore } from "../src/postgres-preservation-store.mjs";
-import { recordAgentRunUpdate } from "../src/agent-run-store.mjs";
+import { listRecoverableAgentRuns, recordAgentRunUpdate } from "../src/agent-run-store.mjs";
 import { applyLegacyConvexImportPlan, buildLegacyConvexImportPlan, getPostgresLegacyProjection } from "../src/legacy-convex-importer.mjs";
 import { EXPECTED_TABLES } from "../src/legacy-convex-contract.mjs";
 import { applyLegacyFilesAndResources, buildLegacyFilesystemImportPlan, buildRpcResourceMigrationPlan, resolveLegacyFile } from "../src/legacy-files-resources.mjs";
@@ -145,6 +145,12 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     const running = await recordAgentRunUpdate(store, agentStart);
     assert.equal(running.status, "running");
     assert.equal((await recordAgentRunUpdate(store, agentStart)).alreadyRecorded, true);
+    await recordAgentRunUpdate(store, { action: "checkpoint", agentRunId, resolvedModel: "gpt-fixture-sol", threadId: `thread-${suffix}`, turnIds: [`turn-${suffix}`], toolLineage: [], tokenUsage: { inputTokens: 10 }, checkpointedAt: "2026-08-12T00:00:00.010Z" });
+    const [recoverable] = (await listRecoverableAgentRuns(store)).filter((entry) => entry.agentRunId === agentRunId);
+    assert.equal(recoverable.recoveryStatus, "waiting_recovery");
+    assert.equal(recoverable.threadId, `thread-${suffix}`);
+    assert.equal(recoverable.input.phase, "extraction");
+    await recordAgentRunUpdate(store, { action: "signal", agentRunId, signalId: `signal-${suffix}`, signalKind: "steer", content: { message: "focus" }, recordedAt: "2026-08-12T00:00:00.015Z" });
     const agentFinish = { action: "finish", agentRunId, status: "completed", resolvedModel: "gpt-fixture-sol", threadId: `thread-${suffix}`, turnIds: [`turn-${suffix}`], output: { reply: "fixture" }, toolLineage: [{ itemId: "tool-fixture", type: "mcpToolCall", server: "qwatch_dao", tool: "repository_search", status: "completed" }], tokenUsage: { inputTokens: 20, outputTokens: 5 }, durationMs: 25, completedAt: "2026-08-12T00:00:00.025Z" };
     const completed = await recordAgentRunUpdate(store, agentFinish);
     assert.equal(completed.status, "completed");
@@ -155,6 +161,7 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     assert.deepEqual(agentRow.turn_ids, [`turn-${suffix}`]);
     assert.equal(agentRow.token_usage.inputTokens, 20);
     assert.equal(agentRow.duration_ms, "25");
+    assert.equal((await store.pool.query("SELECT count(*)::int AS count FROM qwatch_core.events WHERE correlation_id=$1 AND event_type IN ('agent.run.checkpointed','agent.run.steer.received')", [`agent-correlation-${suffix}`])).rows[0].count, 2);
     await assert.rejects(store.pool.query("UPDATE qwatch_core.agent_runs SET status='failed' WHERE agent_run_id=$1", [agentRunId]), /terminal agent runs are immutable/);
   } finally {
     await store.close();

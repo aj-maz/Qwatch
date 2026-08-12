@@ -1,0 +1,17 @@
+export const DEFAULT_AGENT_PROFILES = [
+  { id: "qwatch.agent.root-investigator", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "logical-persistent", purpose: "General and DAO root coordination, chat, synthesis, and self-extension.", promptBinding: "CodexAppServer.chat" },
+  { id: "qwatch.agent.legacy-structured-worker", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "ephemeral", purpose: "Current intake, extraction, interpretation, and graph JSON jobs.", promptBinding: "CodexAppServer.analysisTask" },
+  { id: "qwatch.agent.rpc-discovery", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "ephemeral", purpose: "Current official-document RPC discovery flow.", promptBinding: "CodexAppServer.analysisTask.rpc_discovery" },
+  { id: "qwatch.agent.graph-investigator", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "persistent-per-conversation", purpose: "Current graph question behavior.", promptBinding: "CodexAppServer.graphQuestion" },
+  { id: "qwatch.agent.context-compactor", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "ephemeral", purpose: "Current durable conversation handoff.", promptBinding: "CodexAppServer.summarizeConversation" },
+  { id: "qwatch.agent.dashboard-composer", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "persistent-per-dashboard-conversation", purpose: "Current constrained dashboard composition.", promptBinding: "CodexAppServer.dashboardSpec" },
+  { id: "qwatch.agent.feedback-interpreter", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium"], lifetime: "persistent-per-feedback-conversation", purpose: "Current schema-bounded feedback draft extraction.", promptBinding: "CodexAppServer.feedbackDraft" },
+  { id: "qwatch.agent.capability-designer", version: "1", modelTier: "sol", defaultEffort: "high", supportedEfforts: ["high"], lifetime: "ephemeral", purpose: "Define semantics, interfaces, datasets, and success conditions for new cells." },
+  { id: "qwatch.agent.capability-builder", version: "1", modelTier: "terra", defaultEffort: "high", supportedEfforts: ["high"], lifetime: "ephemeral", purpose: "Implement and package a well-specified capability." },
+  { id: "qwatch.agent.replay-worker", version: "1", modelTier: "luna", defaultEffort: "low", supportedEfforts: ["low", "medium"], lifetime: "ephemeral-swarm", purpose: "Process historical partitions and comparisons." },
+  { id: "qwatch.agent.integration-reviewer", version: "1", modelTier: "terra", defaultEffort: "high", supportedEfforts: ["high"], lifetime: "ephemeral", purpose: "Verify lineage, data correctness, integration, and deployment." },
+  { id: "qwatch.agent.adversarial-reviewer", version: "1", modelTier: "sol", defaultEffort: "xhigh", supportedEfforts: ["xhigh"], lifetime: "ephemeral-fresh-context", purpose: "Attempt to falsify semantic and security conclusions." },
+  { id: "qwatch.agent.world-architect", version: "1", modelTier: "sol", defaultEffort: "high", supportedEfforts: ["high", "xhigh"], lifetime: "ephemeral", purpose: "Compose broad successor Worlds or cognitive-router changes." },
+];
+
+export const DEFAULT_AGENT_PROFILE_BY_VERSION = new Map(DEFAULT_AGENT_PROFILES.map((profile) => [`${profile.id}@${profile.version}`, profile]));
