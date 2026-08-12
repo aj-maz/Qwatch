@@ -105,11 +105,10 @@ The end result is useful beyond the bootstrap screen: `monitoring_plan` can conf
 Run local checks with:
 
 ```bash
-npm run build
-npm --prefix dao-orchestrator test
-npm --prefix agent-api test
-docker compose config --quiet
+npm run test:baseline
 ```
+
+That command builds and typechecks the React app, runs the Agent API, DAO orchestrator, and repository-runner contract suites, and validates the resolved Docker Compose configuration.
 
 The dashboard asks for an admin key. Print the automatically generated local key with:
 
