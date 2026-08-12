@@ -502,7 +502,7 @@ const server = createServer(async (request, response) => {
           expectedChainId: body.arguments?.expectedChainId,
         });
       }
-      const result = await capabilities.executeForAgent(body.name, body.arguments ?? {});
+      const result = await capabilities.executeForAgent(body.name, body.arguments ?? {}, { toolRunId: body.toolRunId });
       if (rpcRegistration) {
         console.info("RPC provider registration completed", {
           capability: body.name,

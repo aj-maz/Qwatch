@@ -231,3 +231,32 @@ test("authenticates AgentRun lifecycle persistence through the Core boundary", a
   assert.equal(recovered.status, 200);
   assert.deepEqual(await recovered.json(), { runs: [{ agentRunId: "agent-run-recovered", recoveryStatus: "waiting_recovery" }] });
 });
+
+test("authenticates World-pinned tool catalogs and compatibility calls", async () => {
+  const upstream = createServer((_request, response) => response.end("unused"));
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const calls = [];
+  const toolGateway = {
+    async catalog({ agentRunId }) {
+      calls.push({ kind: "catalog", agentRunId });
+      return { worldRevisionId: LEGACY_WORLD_ID, toolCatalogVersion: "qwatch.tool-catalog.current-investigator@1", capabilities: [{ name: "run_get_context", inputSchema: { type: "object" } }] };
+    },
+    async call(input) {
+      calls.push({ kind: "call", ...input });
+      return { toolRunId: "tool-run-fixture", capability: input.name, status: "completed", startedAt: 1, completedAt: 2, result: { ok: true } };
+    },
+  };
+  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), mirrorToken: "tool-token", toolGateway });
+  router.markReady();
+  const routerUrl = await listen(router.server);
+  assert.equal((await fetch(`${routerUrl}/internal/core/tools/catalog`)).status, 401);
+  const catalog = await fetch(`${routerUrl}/internal/core/tools/catalog?agentRunId=agent-run-fixture`, { headers: { authorization: "Bearer tool-token" } });
+  assert.equal(catalog.status, 200);
+  assert.equal(catalog.headers.get("x-qwatch-tool-catalog-version"), "qwatch.tool-catalog.current-investigator@1");
+  assert.equal((await catalog.json()).capabilities[0].name, "run_get_context");
+  const invocation = await fetch(`${routerUrl}/internal/core/tools/call`, { method: "POST", headers: { authorization: "Bearer tool-token", "content-type": "application/json" }, body: JSON.stringify({ agentRunId: "agent-run-fixture", name: "run_get_context", arguments: { runId: "run-fixture" } }) });
+  assert.equal(invocation.status, 200);
+  assert.deepEqual(await invocation.json(), { toolRunId: "tool-run-fixture", capability: "run_get_context", status: "completed", startedAt: 1, completedAt: 2, result: { ok: true } });
+  assert.deepEqual(calls, [{ kind: "catalog", agentRunId: "agent-run-fixture" }, { kind: "call", agentRunId: "agent-run-fixture", name: "run_get_context", arguments: { runId: "run-fixture" } }]);
+});

@@ -4,37 +4,37 @@ import { pathToFileURL } from "node:url";
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 
 export class DaoCapabilityClient {
-  constructor({ baseUrl, token, fetchImpl = fetch }) {
-    if (!baseUrl || !token) throw new Error("DAO_CAPABILITY_URL and DAO_CAPABILITY_TOKEN are required");
+  constructor({ baseUrl, token, agentRunId = null, fetchImpl = fetch }) {
+    if (!baseUrl || !token) throw new Error("QWATCH_TOOL_GATEWAY_URL and QWATCH_TOOL_GATEWAY_TOKEN are required");
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.token = token;
+    this.agentRunId = agentRunId;
     this.fetchImpl = fetchImpl;
-    this.cachedCatalog = null;
   }
 
-  async catalog() {
-    if (this.cachedCatalog) return this.cachedCatalog;
-    const response = await this.fetchImpl(this.baseUrl.replace(/\/call$/, ""), {
-      headers: { "X-Qwatch-Internal-Token": this.token },
+  async catalog(agentRunId = this.agentRunId) {
+    const catalogUrl = new URL(this.baseUrl.replace(/\/call$/, "/catalog"));
+    if (agentRunId) catalogUrl.searchParams.set("agentRunId", agentRunId);
+    const response = await this.fetchImpl(catalogUrl, {
+      headers: { Authorization: `Bearer ${this.token}` },
       signal: AbortSignal.timeout(30_000),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || !Array.isArray(body.capabilities)) {
       throw new Error(body.error ?? `Capability catalog returned ${response.status}`);
     }
-    this.cachedCatalog = body.capabilities;
-    return this.cachedCatalog;
+    return body.capabilities;
   }
 
-  async call(name, args) {
+  async call(name, args, agentRunId = this.agentRunId) {
     const timeoutMs = name === "rpc_provider_register" || name === "rpc_provider_register_public" ? 45_000 : 30 * 60_000;
     const response = await this.fetchImpl(this.baseUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Qwatch-Internal-Token": this.token,
+        Authorization: `Bearer ${this.token}`,
       },
-      body: JSON.stringify({ name, arguments: args ?? {} }),
+      body: JSON.stringify({ name, arguments: args ?? {}, agentRunId }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await response.json().catch(() => ({}));
@@ -97,8 +97,9 @@ export async function handleRpcMessage(message, client) {
 
 export async function main() {
   const client = new DaoCapabilityClient({
-    baseUrl: process.env.DAO_CAPABILITY_URL,
-    token: process.env.DAO_CAPABILITY_TOKEN,
+    baseUrl: process.env.QWATCH_TOOL_GATEWAY_URL,
+    token: process.env.QWATCH_TOOL_GATEWAY_TOKEN,
+    agentRunId: process.env.QWATCH_AGENT_RUN_ID ?? null,
   });
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of lines) {

@@ -1,7 +1,9 @@
 import { bootstrapAgentProfiles } from "./bootstrap-agent-profiles.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
+import { bootstrapToolCatalog } from "./bootstrap-tool-catalog.mjs";
 import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
+import { createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
 
 const port = Number(process.env.PORT ?? 4400);
 const databaseUrl = process.env.CORE_DATABASE_URL;
@@ -14,11 +16,18 @@ const store = new PostgresPreservationStore({ databaseUrl, objectRoot });
 await store.initialize();
 await bootstrapAgentProfiles(store);
 await bootstrapLegacyWorld(store);
+await bootstrapToolCatalog(store);
+
+const toolGateway = new WorldToolGateway({
+  store,
+  downstreamCall: createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN }),
+});
 
 const router = createWorldRouter({
   store,
   upstreamUrl,
   mirrorToken: process.env.CORE_MIRROR_TOKEN,
+  toolGateway,
   onMirrorError(error) {
     console.error("World Router mirror error", error);
   },

@@ -6,6 +6,7 @@ COPY dao-orchestrator/package.json dao-orchestrator/package-lock.json ./
 RUN npm ci
 
 COPY dao-orchestrator/src ./src
+COPY shared /shared
 COPY convex/_generated ./convex/_generated
 
 RUN mkdir -p /analysis/runs

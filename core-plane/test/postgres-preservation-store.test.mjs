@@ -11,6 +11,7 @@ import { applyLegacyConvexImportPlan, buildLegacyConvexImportPlan, getPostgresLe
 import { EXPECTED_TABLES } from "../src/legacy-convex-contract.mjs";
 import { applyLegacyFilesAndResources, buildLegacyFilesystemImportPlan, buildRpcResourceMigrationPlan, resolveLegacyFile } from "../src/legacy-files-resources.mjs";
 import { compareLegacyProjections, publishShadowMutation, readPostgresShadowProjection, rebuildPostgresShadowProjection, recordProjectionComparison } from "../src/shadow-projection.mjs";
+import { WorldToolGateway } from "../src/world-tool-gateway.mjs";
 
 const databaseUrl = process.env.CORE_TEST_DATABASE_URL;
 
@@ -38,13 +39,22 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
       /Conflicting immutable catalog version/,
     );
 
+    const toolCatalogId = `qwatch.test.postgres-tools-${suffix}`;
+    const toolCatalogObject = await store.putObject({
+      bytes: `${JSON.stringify({ schemaVersion: "qwatch-tool-catalog-v1", id: toolCatalogId, version: "1", publicTools: [{ name: "fixture_read", description: "PostgreSQL fixture", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false }, annotations: { readOnlyHint: true }, binding: { capabilityId, version: "1", operation: "read" } }], internalTools: [] })}\n`,
+      mediaType: "application/json",
+      createdAt,
+    });
+    await store.publishCatalogVersion({ kind: "tool-catalog", id: toolCatalogId, version: "1", manifestObjectId: toolCatalogObject.objectId, createdAt });
+
     const worldRevisionId = `qwatch.world.postgres-${suffix}@1`;
     await store.createWorldRevision({
       worldRevisionId,
       scope: { kind: "run", id: `run-${suffix}` },
       rootAgentProfileVersion: "qwatch.agent.test@1",
       cognitiveRouterVersion: "qwatch.router.test@1",
-      capabilityBindings: { fixture: { id: capabilityId, version: "1" } },
+      capabilityBindings: { fixture: { id: capabilityId, version: "1" }, "tool.fixture_read": { id: capabilityId, version: "1" } },
+      toolCatalogVersion: `${toolCatalogId}@1`,
       createdAt,
     });
     const scope = { kind: "run", id: `run-${suffix}` };
@@ -150,6 +160,15 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     assert.equal(recoverable.recoveryStatus, "waiting_recovery");
     assert.equal(recoverable.threadId, `thread-${suffix}`);
     assert.equal(recoverable.input.phase, "extraction");
+    const gateway = new WorldToolGateway({ store, downstreamCall: async ({ name, toolRunId }) => ({ toolRunId, capability: name, status: "completed", startedAt: 1, completedAt: 2, result: { fixture: true } }) });
+    const toolResult = await gateway.call({ agentRunId, name: "fixture_read", arguments: { runId: `run-${suffix}` } });
+    assert.equal(toolResult.result.fixture, true);
+    const toolRow = (await store.pool.query("SELECT * FROM qwatch_core.tool_runs WHERE tool_run_id=$1", [toolResult.toolRunId])).rows[0];
+    assert.equal(toolRow.world_revision_id, worldRevisionId);
+    assert.equal(toolRow.capability_id, capabilityId);
+    assert.equal(toolRow.status, "completed");
+    assert.equal(toolRow.credential_scope.agentRunId, agentRunId);
+    await assert.rejects(store.pool.query("UPDATE qwatch_core.tool_runs SET status='failed' WHERE tool_run_id=$1", [toolResult.toolRunId]), /terminal tool runs are immutable/);
     await recordAgentRunUpdate(store, { action: "signal", agentRunId, signalId: `signal-${suffix}`, signalKind: "steer", content: { message: "focus" }, recordedAt: "2026-08-12T00:00:00.015Z" });
     const agentFinish = { action: "finish", agentRunId, status: "completed", resolvedModel: "gpt-fixture-sol", threadId: `thread-${suffix}`, turnIds: [`turn-${suffix}`], output: { reply: "fixture" }, toolLineage: [{ itemId: "tool-fixture", type: "mcpToolCall", server: "qwatch_dao", tool: "repository_search", status: "completed" }], tokenUsage: { inputTokens: 20, outputTokens: 5 }, durationMs: 25, completedAt: "2026-08-12T00:00:00.025Z" };
     const completed = await recordAgentRunUpdate(store, agentFinish);

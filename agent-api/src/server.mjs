@@ -32,12 +32,13 @@ const port = Number(process.env.PORT ?? 4500);
 const convexUrl = process.env.CONVEX_URL;
 const daoServiceToken = process.env.DAO_SERVICE_TOKEN;
 const internalAgentToken = process.env.INTERNAL_AGENT_TOKEN;
-const daoCapabilityToken = process.env.DAO_CAPABILITY_TOKEN;
+const toolGatewayUrl = process.env.QWATCH_TOOL_GATEWAY_URL;
+const toolGatewayToken = process.env.QWATCH_TOOL_GATEWAY_TOKEN;
 const coreShadowUrl = process.env.CORE_SHADOW_URL;
 const coreShadowToken = process.env.CORE_MIRROR_TOKEN;
 
-if (!convexUrl || !daoServiceToken || !internalAgentToken || !daoCapabilityToken) {
-  throw new Error("CONVEX_URL, DAO_SERVICE_TOKEN, INTERNAL_AGENT_TOKEN, and DAO_CAPABILITY_TOKEN are required");
+if (!convexUrl || !daoServiceToken || !internalAgentToken || !toolGatewayUrl || !toolGatewayToken) {
+  throw new Error("CONVEX_URL, DAO_SERVICE_TOKEN, INTERNAL_AGENT_TOKEN, QWATCH_TOOL_GATEWAY_URL, and QWATCH_TOOL_GATEWAY_TOKEN are required");
 }
 
 const convex = new ConvexHttpClient(convexUrl);

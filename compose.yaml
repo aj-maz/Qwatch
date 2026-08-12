@@ -99,8 +99,8 @@ services:
       CONVEX_URL: http://convex-backend:3210
       DAO_SERVICE_TOKEN: qwatch-local-dao-service
       INTERNAL_AGENT_TOKEN: qwatch-local-internal-agent
-      DAO_CAPABILITY_TOKEN: qwatch-local-readonly-capabilities
-      DAO_CAPABILITY_URL: http://dao-orchestrator:4700/internal/capabilities/call
+      QWATCH_TOOL_GATEWAY_TOKEN: qwatch-local-core-mirror
+      QWATCH_TOOL_GATEWAY_URL: http://world-router:4400/internal/core/tools/call
       QWATCH_WEB_SEARCH_ENABLED: "${QWATCH_WEB_SEARCH_ENABLED:-true}"
       CORE_SHADOW_URL: http://world-router:4400/internal/core/shadow-mutations
       CORE_AGENT_RUN_URL: http://world-router:4400/internal/core/agent-runs
@@ -145,9 +145,13 @@ services:
       CORE_OBJECT_ROOT: /core-objects
       UPSTREAM_URL: http://agent-api:4500
       CORE_MIRROR_TOKEN: qwatch-local-core-mirror
+      LEGACY_CAPABILITY_TOKEN: qwatch-local-readonly-capabilities
+      LEGACY_CAPABILITY_URL: http://dao-orchestrator:4700/internal/capabilities/call
       PORT: "4400"
     depends_on:
       core-postgres:
+        condition: service_healthy
+      dao-orchestrator:
         condition: service_healthy
     healthcheck:
       test:

@@ -6,6 +6,7 @@ import {
   codexProgressEvent,
   codexLaunchArgs,
   DAO_INTERNET_RESEARCH_POLICY,
+  dynamicToolSpecs,
   recoverableThreadErrorKind,
   runWithThreadRecovery,
 } from "../src/codex-app-server.mjs";
@@ -59,14 +60,15 @@ test("enables native live web search for the investigator by default", () => {
   const args = codexLaunchArgs();
   assert.equal(args.includes("--search"), true);
   assert.equal(args.includes('tools.web_search={ context_size="high" }'), true);
-  assert.deepEqual(args.slice(0, 2), ["--disable", "code_mode_host"]);
-  assert.equal(
-    args.includes('features.code_mode.direct_only_tool_namespaces=["qwatch_dao","mcp__qwatch_dao"]'),
-    true,
-  );
-  assert.equal(args.includes('mcp_servers.qwatch_dao.default_tools_approval_mode="approve"'), true);
+  assert.equal(args.includes("code_mode_host"), false);
+  assert.equal(args.some((value) => value.includes("mcp_servers.qwatch_dao")), false);
   assert.equal(args.at(-2), "app-server");
   assert.equal(args.at(-1), "--stdio");
+});
+
+test("compiles exact World catalog definitions into App Server dynamic tools", () => {
+  assert.deepEqual(dynamicToolSpecs([{ name: "repository_search", description: "Search pinned sources", inputSchema: { type: "object", required: ["runId"] }, annotations: { readOnlyHint: true } }]), [{ type: "function", name: "repository_search", description: "Search pinned sources", inputSchema: { type: "object", required: ["runId"] } }]);
+  assert.throws(() => dynamicToolSpecs([{ name: "broken" }]), /definition is invalid/);
 });
 
 test("can disable web search without weakening the read-only sandbox", () => {

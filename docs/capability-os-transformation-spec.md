@@ -2305,7 +2305,7 @@ Rules for completing a milestone:
 
 ### Stage 5: World Tool Gateway
 
-- [ ] **M5 — World-pinned dynamic tool catalog.** Import all 14 aliases and three internal schemas, resolve calls through the AgentRun's pinned World, journal native ToolRuns, scope credentials, and retain the legacy adapter. Gate: existing MCP tests pass, old runs retain their catalog, and a child in a successor World sees a newly added capability without broker restart.
+- [x] **M5 — World-pinned dynamic tool catalog.** Import all 14 aliases and three internal schemas, resolve calls through the AgentRun's pinned World, journal native ToolRuns, scope credentials, and retain the legacy adapter. Gate: existing MCP tests pass, old runs retain their catalog, and a child in a successor World sees a newly added capability without broker restart. Report: `docs/implementation-reports/M5-world-pinned-dynamic-tool-catalog.md`.
 
 ### Stage 6: separate Fabric Plane
 

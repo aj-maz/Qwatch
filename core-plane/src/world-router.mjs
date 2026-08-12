@@ -175,7 +175,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -263,7 +263,54 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
       return;
     }
 
-    if (request.method === "GET" && new URL(request.url, "http://core.invalid").pathname === "/internal/core/agent-runs") {
+    const internalUrl = new URL(request.url, "http://core.invalid");
+    if (request.method === "GET" && internalUrl.pathname === "/internal/core/tools/catalog") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      if (!toolGateway) {
+        response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "World Tool Gateway unavailable" }));
+        return;
+      }
+      try {
+        const result = await toolGateway.catalog({ agentRunId: internalUrl.searchParams.get("agentRunId") });
+        response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "x-qwatch-world-revision-id": result.worldRevisionId, "x-qwatch-tool-catalog-version": result.toolCatalogVersion });
+        response.end(JSON.stringify({ capabilities: result.capabilities }));
+      } catch (error) {
+        response.writeHead(400, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: error.message }));
+      }
+      return;
+    }
+
+    if (request.method === "POST" && internalUrl.pathname === "/internal/core/tools/call") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      if (!toolGateway) {
+        response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "World Tool Gateway unavailable" }));
+        return;
+      }
+      try {
+        const input = JSON.parse((await collectRequest(request)).toString("utf8"));
+        const result = await toolGateway.call({ agentRunId: input.agentRunId ?? null, name: input.name, arguments: input.arguments ?? {} });
+        response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify(result));
+      } catch (error) {
+        const status = /required|not found|not exposed|mismatch|must be|not allowed|minimum|maximum|maxItems|running AgentRun|Invalid/.test(error?.message ?? "") ? 400 : 502;
+        response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: error.message || "World tool call failed" }));
+      }
+      return;
+    }
+
+    if (request.method === "GET" && internalUrl.pathname === "/internal/core/agent-runs") {
       if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
         response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
         response.end(JSON.stringify({ error: "Unauthorized" }));

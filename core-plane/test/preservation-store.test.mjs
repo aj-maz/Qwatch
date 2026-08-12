@@ -115,4 +115,7 @@ test("declares immutable PostgreSQL records with non-null logical scope keys", a
   const agentRecoveryMigration = await readFile(new URL("../migrations/006_agent_run_recovery.sql", import.meta.url), "utf8");
   assert.match(agentRecoveryMigration, /ADD COLUMN checkpointed_at/);
   assert.match(agentRecoveryMigration, /running agent run checkpoints cannot publish terminal fields/);
+  const toolGatewayMigration = await readFile(new URL("../migrations/007_world_tool_gateway.sql", import.meta.url), "utf8");
+  assert.match(toolGatewayMigration, /CREATE TABLE qwatch_core\.tool_runs/);
+  assert.match(toolGatewayMigration, /tool run identity and pinning are immutable/);
 });

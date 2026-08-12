@@ -197,7 +197,7 @@ export class AgentBroker extends EventEmitter {
     const startedNs = process.hrtime.bigint();
     const correlationId = typeof args.correlationId === "string" && args.correlationId ? args.correlationId : agentRunId;
     const rootAgentRunId = typeof args.rootAgentRunId === "string" && args.rootAgentRunId ? args.rootAgentRunId : agentRunId;
-    const telemetry = { ...selection, threadId: args.threadId ?? null, turnIds: [], toolLineage: [], tokenUsage: {} };
+    const telemetry = { agentRunId, ...selection, threadId: args.threadId ?? null, turnIds: [], toolLineage: [], tokenUsage: {} };
     onTelemetry?.(telemetry);
     await this.#publish({
       action: "start",
