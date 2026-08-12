@@ -2323,7 +2323,7 @@ Rules for completing a milestone:
 
 ### Stage 9: domain-family cutovers
 
-- [ ] **M9A — RPC, chain, contract, and governance cells.** Cut over provider/resource handling, read-only RPC, snapshots, proxy/timelock/permission resolution, bytecode matching, Sourcify, and Tally verification one World binding at a time. Gate: deterministic chain fixtures, partial-warning behavior, allowlist rejection, secret redaction, and pointer rollback pass.
+- [x] **M9A — RPC, chain, contract, and governance cells.** Cut over provider/resource handling, read-only RPC, snapshots, proxy/timelock/permission resolution, bytecode matching, Sourcify, and Tally verification one World binding at a time. Gate: deterministic chain fixtures, partial-warning behavior, allowlist rejection, secret redaction, and pointer rollback pass. Report: `docs/implementation-reports/M9A-rpc-chain-contract-governance-cells.md`.
 - [ ] **M9B — Analysis and graph cells.** Cut over fact composition, semantic validation, deterministic graph, job cache/enrichment/merge, monotonic publication, explorer, and graph questions. Gate: exact deterministic keys, bounded queries, uncertainty fallback, historical selection, and late-publication rejection pass.
 - [ ] **M9C — Manifest, dashboard, learning, and conversation cells.** Cut over Manifest 1.3.0/diff/report/monitoring output, dashboard validation/hydration, feedback/input/learning, message continuity, compaction, and thread recovery. Gate: artifact bytes/schemas and all corresponding Section 25 scenarios pass with projection rebuildability.
 
