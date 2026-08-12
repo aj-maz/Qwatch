@@ -2,6 +2,7 @@ import { bootstrapAgentProfiles } from "./bootstrap-agent-profiles.mjs";
 import { bootstrapFabricFoundry } from "./bootstrap-fabric-foundry.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
 import { bootstrapM9aDomainCells } from "./bootstrap-m9a-domain-cells.mjs";
+import { bootstrapM9bGraphCells } from "./bootstrap-m9b-graph-cells.mjs";
 import { bootstrapRepositoryRunner } from "./bootstrap-repository-runner.mjs";
 import { bootstrapRunEngine } from "./bootstrap-run-engine.mjs";
 import { bootstrapScheduler } from "./bootstrap-scheduler.mjs";
@@ -29,6 +30,7 @@ await bootstrapRepositoryRunner(store);
 await bootstrapRunEngine(store);
 await bootstrapScheduler(store);
 await bootstrapM9aDomainCells(store);
+await bootstrapM9bGraphCells(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
