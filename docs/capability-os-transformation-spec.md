@@ -2286,7 +2286,7 @@ Rules for completing a milestone:
 
 ### Stage 1: introduce World identity around unchanged execution
 
-- [ ] **M1A — Core preservation records.** Implement persistent immutable objects, ordered events, capability/catalog records, World revisions, and atomic active pointers with schema and invariant tests. Gate: immutability, ordering, referential validation, and pointer rollback tests pass.
+- [x] **M1A — Core preservation records.** Implement persistent immutable objects, ordered events, capability/catalog records, World revisions, and atomic active pointers with schema and invariant tests. Gate: immutability, ordering, referential validation, and pointer rollback tests pass. Report: `docs/implementation-reports/M1A-core-preservation-records.md`.
 - [ ] **M1B — Wrapped Legacy World and forwarding router.** Register the current Compose stack as `qwatch.world.legacy-wrapped@1`, put a forwarding World Router in front of the Agent API, and correlate mirrored run/message/graph/dashboard/feedback events with a World ID. Gate: compatibility requests remain shape-equivalent while mirror lineage is complete for fixtures.
 
 ### Stage 2: establish immutable imported truth

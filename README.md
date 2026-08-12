@@ -63,6 +63,8 @@ The deterministic graph seed creates repository and source-file nodes, connects 
 - `convex-backend` persists DAOs, runs, phase checkpoints, ordered events, artifact metadata, manifests, evidence-backed graph snapshots/nodes/edges, independent conversations with their Codex thread IDs, and conversation-scoped messages in local Postgres.
 - `analysis-data` stores the orchestrator's atomic, content-hashed final phase artifacts. A separate runner-only `repo-work` volume holds cloned repositories and a commit/compiler-keyed compilation cache so retries and later runs can reuse deterministic work without giving repository build scripts access to persisted manifests.
 
+The migration kernel begins under `core-plane/`. Its PostgreSQL migration defines immutable object, catalog, World, and event records plus atomic active-World pointers. A durable file-backed conformance adapter exercises the same invariants before the Core service and forwarding router are introduced; it is not yet on the application traffic path.
+
 ## Generated DAO dashboards and admin learning
 
 The Dashboard workspace uses the versioned catalog in `dashboard/catalog.json`. Codex composes a declarative `qwatch-dashboard-v1` spec from registered components, datasets, and feedback capabilities; it never generates React, database queries, permissions, or mutations. The Agent API validates component/dataset compatibility, feedback targets, collection fields, layout bounds, and agent-created admin input requests before saving a dashboard.
