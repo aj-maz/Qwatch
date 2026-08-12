@@ -119,6 +119,14 @@ node scripts/source-baseline.mjs verify baseline/qwatch.world.source-baseline@1
 
 The deterministic manifest and content-addressed source objects are independent of the checkout path. Local Docker image IDs and registry digests are recorded separately in `runtime-observations.json` and do not change the bundle hash.
 
+Preview the non-destructive logical-data and named-volume capture plan with:
+
+```bash
+node scripts/data-baseline.mjs plan-live --output runtime-baseline/migration-1
+```
+
+The command prints a plan only. It does not export data, stop services, mount volumes, or write credentials. See `docs/migration-baseline-operations.md` before executing a live capture or restore rehearsal.
+
 The dashboard asks for an admin key. Print the automatically generated local key with:
 
 ```bash

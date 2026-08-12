@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "test": "npm run test:baseline",
-    "test:baseline": "npm run build && npm run test:source-baseline && npm --prefix agent-api test && npm --prefix dao-orchestrator test && npm --prefix repo-runner test && docker compose config --quiet",
+    "test:baseline": "npm run build && npm run test:migration-baseline && npm --prefix agent-api test && npm --prefix dao-orchestrator test && npm --prefix repo-runner test && docker compose config --quiet",
+    "test:migration-baseline": "node --test test/source-baseline.test.mjs test/data-baseline.test.mjs",
     "test:source-baseline": "node --test test/source-baseline.test.mjs",
     "convex:dev": "convex dev",
     "convex:once": "convex dev --once"
