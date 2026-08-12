@@ -108,4 +108,8 @@ test("declares immutable PostgreSQL records with non-null logical scope keys", a
   assert.match(shadowMigration, /CREATE TABLE qwatch_core\.shadow_mutations/);
   assert.match(shadowMigration, /CREATE TABLE qwatch_core\.shadow_projection_records/);
   assert.equal((shadowMigration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 2);
+  const agentRunMigration = await readFile(new URL("../migrations/005_agent_runs.sql", import.meta.url), "utf8");
+  assert.match(agentRunMigration, /CREATE TABLE qwatch_core\.agent_runs/);
+  assert.match(agentRunMigration, /enforce_agent_run_transition/);
+  assert.match(agentRunMigration, /terminal agent runs are immutable/);
 });

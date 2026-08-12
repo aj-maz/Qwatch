@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
 
-import { CodexAppServer, recoverableThreadErrorKind } from "./codex-app-server.mjs";
+import { AgentBroker } from "./agent-broker.mjs";
+import { recoverableThreadErrorKind } from "./codex-app-server.mjs";
 import {
   buildConversationContinuity,
   contextTurnLimit,
@@ -40,7 +41,7 @@ if (!convexUrl || !daoServiceToken || !internalAgentToken || !daoCapabilityToken
 }
 
 const convex = new ConvexHttpClient(convexUrl);
-const codex = new CodexAppServer();
+const codex = new AgentBroker();
 let activeLoginId = null;
 
 function requestCorrelation(request) {
@@ -386,7 +387,7 @@ async function conversationContinuity(conversation) {
   return buildConversationContinuity({ summary: conversation.memorySummary, messages });
 }
 
-async function compactConversationIfNeeded(conversation) {
+async function compactConversationIfNeeded(conversation, correlationId) {
   if (!shouldCompactConversation(conversation, contextTurnLimit())) return conversation;
   try {
     const continuity = await conversationContinuity(conversation);
@@ -394,6 +395,7 @@ async function compactConversationIfNeeded(conversation) {
       previousSummary: conversation.memorySummary,
       messages: continuity?.recentConversation ?? [],
       runId: conversation.runId ?? null,
+      correlationId,
     });
     const now = Date.now();
     await convex.mutation(api.conversations.storeCompaction, {
@@ -526,6 +528,7 @@ const server = createServer(async (request, response) => {
         evidence,
         activeLearnings: activeLearnings.slice(0, 100).map((entry) => ({ kind: entry.kind, value: entry.value })),
         threadId: conversation.codexThreadId ?? null,
+        correlationId: requestCorrelation(request),
       });
       const rawSpec = parseJsonReply(result.reply);
       const spec = validateDashboardSpec(rawSpec);
@@ -595,6 +598,7 @@ const server = createServer(async (request, response) => {
         target,
         message,
         threadId: conversation.codexThreadId ?? null,
+        correlationId: requestCorrelation(request),
       });
       const draft = validateSchemaValue(parseJsonReply(result.reply), capability.inputSchema, "feedback", { allowMissing: true });
       await convex.mutation(api.conversations.setThread, {
@@ -725,7 +729,7 @@ const server = createServer(async (request, response) => {
       }
 
       let conversation = await conversationForRequest(conversationId, requestedRunId, daoId);
-      conversation = await compactConversationIfNeeded(conversation);
+      conversation = await compactConversationIfNeeded(conversation, requestCorrelation(request));
       const rpcInput = await stageRpcEndpoints({ message, conversation, account });
       const memory = await conversationContinuity(conversation);
       await convex.mutation(api.messages.insertUser, {
@@ -750,6 +754,7 @@ const server = createServer(async (request, response) => {
           context,
           runId,
           memory,
+          correlationId: requestCorrelation(request),
           onProgress: (activity) => writeJsonLine(response, {
             type: "activity",
             activity: {
@@ -818,7 +823,7 @@ const server = createServer(async (request, response) => {
       if (!runDetails) throw new HttpError(404, "Selected DAO analysis run was not found");
       if (!graph) throw new HttpError(404, "The knowledge graph has not been built for this DAO");
       let conversation = await conversationForRequest(conversationId, requestedRunId, daoId || null);
-      conversation = await compactConversationIfNeeded(conversation);
+      conversation = await compactConversationIfNeeded(conversation, requestCorrelation(request));
       const memory = await conversationContinuity(conversation);
 
       const result = await codex.graphQuestion({
@@ -828,6 +833,7 @@ const server = createServer(async (request, response) => {
         selectedNodeKey,
         threadId: conversation.codexThreadId ?? null,
         memory,
+        correlationId: requestCorrelation(request),
       });
       const value = parseJsonReply(result.reply);
       const answerMarkdown = typeof value.answerMarkdown === "string" ? value.answerMarkdown.trim() : "";
@@ -1098,6 +1104,7 @@ const server = createServer(async (request, response) => {
         instructions,
         evidence: body.evidence,
         threadId: typeof body.threadId === "string" ? body.threadId : null,
+        correlationId: requestCorrelation(request),
       });
       sendJson(response, 200, {
         threadId: result.threadId,

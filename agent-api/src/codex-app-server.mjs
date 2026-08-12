@@ -100,6 +100,36 @@ export function codexProgressEvent(message) {
   }
 }
 
+export function agentToolLineage(items) {
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => ["mcpToolCall", "dynamicToolCall", "webSearch", "commandExecution", "imageView", "contextCompaction"].includes(item?.type))
+    .map((item) => ({
+      itemId: item.id ?? null,
+      type: item.type,
+      server: item.type === "mcpToolCall" ? item.server ?? null : undefined,
+      tool: ["mcpToolCall", "dynamicToolCall"].includes(item.type) ? item.tool ?? null : undefined,
+      status: item.status ?? null,
+      durationMs: Number.isFinite(item.durationMs) && item.durationMs >= 0 ? Math.trunc(item.durationMs) : undefined,
+    }));
+}
+
+function numericTelemetry(value) {
+  if (Number.isFinite(value) && value >= 0) return value;
+  if (Array.isArray(value)) return value.map(numericTelemetry).filter((entry) => entry !== undefined);
+  if (!value || typeof value !== "object") return undefined;
+  return Object.fromEntries(Object.entries(value).flatMap(([key, entry]) => {
+    const safe = numericTelemetry(entry);
+    return safe === undefined ? [] : [[key, safe]];
+  }));
+}
+
+function mergeToolLineage(agentTelemetry, items) {
+  if (!agentTelemetry) return;
+  for (const entry of agentToolLineage(items)) {
+    if (!agentTelemetry.toolLineage.some((current) => current.itemId === entry.itemId && current.type === entry.type)) agentTelemetry.toolLineage.push(entry);
+  }
+}
+
 export async function runWithThreadRecovery({ threadId, startThread, runTurn }) {
   const hadPersistedThread = Boolean(threadId);
   let activeThreadId = threadId || await startThread();
@@ -249,7 +279,7 @@ export class CodexAppServer extends EventEmitter {
     return await this.call("account/logout");
   }
 
-  async chat({ message, threadId, context, runId, memory, onProgress }) {
+  async chat({ message, threadId, context, runId, memory, onProgress, agentTelemetry }) {
     const startThread = async () => {
       onProgress?.({ id: "thread", kind: "status", label: "Starting a new Codex task", status: "running" });
       const daoMode = Boolean(runId);
@@ -291,12 +321,12 @@ export class CodexAppServer extends EventEmitter {
         if (recoveryReason) {
           onProgress?.({ id: "recovery", kind: "memory", label: "Continuing in a fresh Codex context", status: "running" });
         }
-        return await this.#runTurn(activeThreadId, turnText(fresh), onProgress);
+        return await this.#runTurn(activeThreadId, turnText(fresh), onProgress, agentTelemetry);
       },
     });
   }
 
-  async summarizeConversation({ previousSummary, messages, runId }) {
+  async summarizeConversation({ previousSummary, messages, runId, agentTelemetry }) {
     const started = await this.call("thread/start", {
       cwd: daoWorkspace(runId),
       approvalPolicy: "never",
@@ -316,10 +346,10 @@ export class CodexAppServer extends EventEmitter {
       recentConversation: messages,
       outputRequirement: "Return only the Markdown handoff, with no JSON wrapper or code fence. Keep it below 10,000 characters.",
     });
-    return summaryText(await this.#runTurn(started.thread.id, prompt));
+    return summaryText(await this.#runTurn(started.thread.id, prompt, undefined, agentTelemetry));
   }
 
-  async analysisTask({ runId, phase, instructions, evidence, threadId }) {
+  async analysisTask({ runId, phase, instructions, evidence, threadId, agentTelemetry }) {
     let activeThreadId = threadId;
 
     if (!activeThreadId) {
@@ -348,17 +378,17 @@ export class CodexAppServer extends EventEmitter {
       outputRequirement: "Return exactly one JSON object and no other text.",
     });
     try {
-      const reply = await this.#runTurn(activeThreadId, prompt);
+      const reply = await this.#runTurn(activeThreadId, prompt, undefined, agentTelemetry);
       return { threadId: activeThreadId, reply };
     } catch (error) {
       if (threadId && recoverableThreadErrorKind(error)) {
-        return await this.analysisTask({ runId, phase, instructions, evidence, threadId: null });
+        return await this.analysisTask({ runId, phase, instructions, evidence, threadId: null, agentTelemetry });
       }
       throw error;
     }
   }
 
-  async graphQuestion({ runId, question, visibleNodeKeys, selectedNodeKey, threadId, memory }) {
+  async graphQuestion({ runId, question, visibleNodeKeys, selectedNodeKey, threadId, memory, agentTelemetry }) {
     const startThread = async () => {
       const started = await this.call("thread/start", {
         cwd: daoWorkspace(runId),
@@ -392,11 +422,11 @@ export class CodexAppServer extends EventEmitter {
     return await runWithThreadRecovery({
       threadId,
       startThread,
-      runTurn: async (activeThreadId, { fresh }) => await this.#runTurn(activeThreadId, prompt(fresh)),
+      runTurn: async (activeThreadId, { fresh }) => await this.#runTurn(activeThreadId, prompt(fresh), undefined, agentTelemetry),
     });
   }
 
-  async dashboardSpec({ runId, intent, catalog, evidence, activeLearnings, threadId }) {
+  async dashboardSpec({ runId, intent, catalog, evidence, activeLearnings, threadId, agentTelemetry }) {
     let activeThreadId = threadId;
     if (!activeThreadId) {
       const started = await this.call("thread/start", {
@@ -436,17 +466,17 @@ export class CodexAppServer extends EventEmitter {
       outputRequirement: "Return exactly one JSON object and no other text.",
     });
     try {
-      const reply = await this.#runTurn(activeThreadId, prompt);
+      const reply = await this.#runTurn(activeThreadId, prompt, undefined, agentTelemetry);
       return { threadId: activeThreadId, reply };
     } catch (error) {
       if (threadId && recoverableThreadErrorKind(error)) {
-        return await this.dashboardSpec({ runId, intent, catalog, evidence, activeLearnings, threadId: null });
+        return await this.dashboardSpec({ runId, intent, catalog, evidence, activeLearnings, threadId: null, agentTelemetry });
       }
       throw error;
     }
   }
 
-  async feedbackDraft({ runId, capability, target, message, threadId }) {
+  async feedbackDraft({ runId, capability, target, message, threadId, agentTelemetry }) {
     let activeThreadId = threadId;
     if (!activeThreadId) {
       const started = await this.call("thread/start", {
@@ -476,24 +506,32 @@ export class CodexAppServer extends EventEmitter {
       outputRequirement: "Return exactly one JSON object matching the supplied inputSchema. Omit unknown optional fields and add no other keys.",
     });
     try {
-      const reply = await this.#runTurn(activeThreadId, prompt);
+      const reply = await this.#runTurn(activeThreadId, prompt, undefined, agentTelemetry);
       return { threadId: activeThreadId, reply };
     } catch (error) {
       if (threadId && recoverableThreadErrorKind(error)) {
-        return await this.feedbackDraft({ runId, capability, target, message, threadId: null });
+        return await this.feedbackDraft({ runId, capability, target, message, threadId: null, agentTelemetry });
       }
       throw error;
     }
   }
 
-  async #runTurn(threadId, text, onProgress) {
+  async #runTurn(threadId, text, onProgress, agentTelemetry) {
     const startedTurn = await this.call("turn/start", {
       threadId,
       input: [{ type: "text", text, text_elements: [] }],
+      ...(agentTelemetry?.resolvedModel ? { model: agentTelemetry.resolvedModel } : {}),
+      ...(agentTelemetry?.reasoningEffort ? { effort: agentTelemetry.reasoningEffort } : {}),
     });
 
+    if (agentTelemetry) {
+      agentTelemetry.threadId = threadId;
+      if (!agentTelemetry.turnIds.includes(startedTurn.turn.id)) agentTelemetry.turnIds.push(startedTurn.turn.id);
+    }
+
     onProgress?.({ id: "turn", kind: "status", label: "Codex is analyzing your request", status: "running" });
-    const completedTurn = await this.#waitForTurn(threadId, startedTurn.turn.id, onProgress);
+    const completedTurn = await this.#waitForTurn(threadId, startedTurn.turn.id, onProgress, agentTelemetry);
+    mergeToolLineage(agentTelemetry, completedTurn.items);
     if (completedTurn.status === "failed") {
       throw new Error(completedTurn.error?.message ?? "Codex could not complete the turn");
     }
@@ -514,7 +552,7 @@ export class CodexAppServer extends EventEmitter {
     return reply;
   }
 
-  #waitForTurn(threadId, turnId, onProgress) {
+  #waitForTurn(threadId, turnId, onProgress, agentTelemetry) {
     const state = this.#turns.get(turnId);
     if (state?.completed) return Promise.resolve(state.completed);
 
@@ -535,6 +573,7 @@ export class CodexAppServer extends EventEmitter {
       this.#turns.set(turnId, {
         ...state,
         threadId,
+        agentTelemetry,
         toolTimers,
         onProgress,
         resolve: (turn) => {
@@ -606,10 +645,25 @@ export class CodexAppServer extends EventEmitter {
     }
     if (turnId && message.method === "item/completed") {
       this.#finishToolWatchdog(turnId, message.params?.item?.id);
+      mergeToolLineage(this.#turns.get(turnId)?.agentTelemetry, [message.params?.item]);
     }
     const progress = codexProgressEvent(message);
     if (turnId && progress) {
       this.#turns.get(turnId)?.onProgress?.(progress);
+    }
+
+    if (message.method === "thread/tokenUsage/updated") {
+      const threadId = message.params?.threadId;
+      for (const state of this.#turns.values()) {
+        if (state.threadId === threadId && state.agentTelemetry) {
+          state.agentTelemetry.tokenUsage = numericTelemetry(message.params?.tokenUsage ?? message.params?.usage ?? message.params) ?? {};
+        }
+      }
+    }
+
+    if (message.method === "model/rerouted") {
+      const state = this.#turns.get(message.params?.turnId);
+      if (state?.agentTelemetry && typeof message.params?.toModel === "string") state.agentTelemetry.resolvedModel = message.params.toModel;
     }
 
     if (message.method === "turn/completed") {

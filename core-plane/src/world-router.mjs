@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
+import { recordAgentRunUpdate } from "./agent-run-store.mjs";
 import { publishShadowMutation } from "./shadow-projection.mjs";
 
 const MAX_MIRROR_BODY_BYTES = 2 * 1024 * 1024;
@@ -174,7 +175,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error) }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -255,6 +256,40 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
           onMirrorError(error);
           response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
           response.end(JSON.stringify({ error: "Core shadow publication unavailable" }));
+        }
+      }
+      return;
+    }
+
+    if (request.method === "POST" && request.url === "/internal/core/agent-runs") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      try {
+        const bytes = await collectRequest(request);
+        let input;
+        try {
+          input = JSON.parse(bytes.toString("utf8"));
+        } catch {
+          response.writeHead(400, { "content-type": "application/json", "cache-control": "no-store" });
+          response.end(JSON.stringify({ error: "Invalid AgentRun JSON" }));
+          return;
+        }
+        const result = await recordAgentRun(store, input);
+        lastMirrorError = null;
+        response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store", "x-qwatch-correlation-id": input.correlationId ?? input.agentRunId, "x-qwatch-world-revision-id": result.worldRevisionId });
+        response.end(JSON.stringify(result));
+      } catch (error) {
+        if (/AgentRun|agent run|Unknown AgentRun|Conflicting/.test(error?.message ?? "")) {
+          response.writeHead(400, { "content-type": "application/json", "cache-control": "no-store" });
+          response.end(JSON.stringify({ error: error.message }));
+        } else {
+          lastMirrorError = error;
+          onMirrorError(error);
+          response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+          response.end(JSON.stringify({ error: "Core AgentRun persistence unavailable" }));
         }
       }
       return;

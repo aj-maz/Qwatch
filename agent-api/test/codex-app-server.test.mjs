@@ -2,12 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  agentToolLineage,
   codexProgressEvent,
   codexLaunchArgs,
   DAO_INTERNET_RESEARCH_POLICY,
   recoverableThreadErrorKind,
   runWithThreadRecovery,
 } from "../src/codex-app-server.mjs";
+
+test("captures bounded tool lineage without arguments, results, or command output", () => {
+  assert.deepEqual(agentToolLineage([
+    { id: "tool-1", type: "mcpToolCall", server: "qwatch_dao", tool: "knowledge_graph_query", status: "completed", arguments: { secret: "no" }, result: "no" },
+    { id: "cmd-1", type: "commandExecution", status: "completed", command: "secret", aggregatedOutput: "no", durationMs: 12.8 },
+    { id: "reply-1", type: "agentMessage", text: "ignored" },
+  ]), [
+    { itemId: "tool-1", type: "mcpToolCall", server: "qwatch_dao", tool: "knowledge_graph_query", status: "completed", durationMs: undefined },
+    { itemId: "cmd-1", type: "commandExecution", server: undefined, tool: undefined, status: "completed", durationMs: 12 },
+  ]);
+});
 
 test("turn notifications expose readable summaries and bounded tool activity", () => {
   assert.deepEqual(

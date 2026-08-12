@@ -202,3 +202,27 @@ test("publishes authenticated journal-first shadow mutations", async () => {
   const event = store.listEvents({ correlationId: "shadow-fixture" })[0];
   assert.equal(event.eventType, "legacy.messages.upserted");
 });
+
+test("authenticates AgentRun lifecycle persistence through the Core boundary", async () => {
+  const upstream = createServer((_request, response) => response.end("unused"));
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const updates = [];
+  const router = createWorldRouter({
+    store,
+    upstreamUrl: await listen(upstream),
+    mirrorToken: "agent-run-token",
+    recordAgentRun: async (_store, update) => {
+      updates.push(update);
+      return { agentRunId: update.agentRunId, status: update.action === "start" ? "running" : update.status, worldRevisionId: LEGACY_WORLD_ID };
+    },
+  });
+  router.markReady();
+  const routerUrl = await listen(router.server);
+  const update = { action: "start", agentRunId: "agent-run-fixture", correlationId: "agent-correlation" };
+  assert.equal((await fetch(`${routerUrl}/internal/core/agent-runs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(update) })).status, 401);
+  const response = await fetch(`${routerUrl}/internal/core/agent-runs`, { method: "POST", headers: { authorization: "Bearer agent-run-token", "content-type": "application/json" }, body: JSON.stringify(update) });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get("x-qwatch-world-revision-id"), LEGACY_WORLD_ID);
+  assert.deepEqual(updates, [update]);
+});

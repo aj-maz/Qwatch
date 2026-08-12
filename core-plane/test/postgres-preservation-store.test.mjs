@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { PostgresPreservationStore } from "../src/postgres-preservation-store.mjs";
+import { recordAgentRunUpdate } from "../src/agent-run-store.mjs";
 import { applyLegacyConvexImportPlan, buildLegacyConvexImportPlan, getPostgresLegacyProjection } from "../src/legacy-convex-importer.mjs";
 import { EXPECTED_TABLES } from "../src/legacy-convex-contract.mjs";
 import { applyLegacyFilesAndResources, buildLegacyFilesystemImportPlan, buildRpcResourceMigrationPlan, resolveLegacyFile } from "../src/legacy-files-resources.mjs";
@@ -138,6 +139,23 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     assert.equal(compareLegacyProjections(expectedProjection, storedProjection).match, true);
     const comparison = await recordProjectionComparison(store, expectedProjection, storedProjection, { comparisonKind: `postgres-fixture-${suffix}`, comparedAt: createdAt });
     assert.equal(comparison.match, true);
+
+    const agentRunId = `agent-run-${suffix}`;
+    const agentStart = { action: "start", agentRunId, correlationId: `agent-correlation-${suffix}`, taskKind: "structured-analysis:extraction", profileVersion: "qwatch.agent.legacy-structured-worker@1", modelTier: "sol", resolvedModel: "gpt-fixture-sol", reasoningEffort: "medium", scope: { kind: "run", id: `run-${suffix}` }, input: { phase: "extraction", evidenceObjectIds: [object.objectId] }, startedAt: createdAt };
+    const running = await recordAgentRunUpdate(store, agentStart);
+    assert.equal(running.status, "running");
+    assert.equal((await recordAgentRunUpdate(store, agentStart)).alreadyRecorded, true);
+    const agentFinish = { action: "finish", agentRunId, status: "completed", resolvedModel: "gpt-fixture-sol", threadId: `thread-${suffix}`, turnIds: [`turn-${suffix}`], output: { reply: "fixture" }, toolLineage: [{ itemId: "tool-fixture", type: "mcpToolCall", server: "qwatch_dao", tool: "repository_search", status: "completed" }], tokenUsage: { inputTokens: 20, outputTokens: 5 }, durationMs: 25, completedAt: "2026-08-12T00:00:00.025Z" };
+    const completed = await recordAgentRunUpdate(store, agentFinish);
+    assert.equal(completed.status, "completed");
+    assert.equal((await recordAgentRunUpdate(store, agentFinish)).alreadyRecorded, true);
+    const agentRow = (await store.pool.query("SELECT * FROM qwatch_core.agent_runs WHERE agent_run_id=$1", [agentRunId])).rows[0];
+    assert.equal(agentRow.world_revision_id, worldRevisionId);
+    assert.equal(agentRow.thread_id, `thread-${suffix}`);
+    assert.deepEqual(agentRow.turn_ids, [`turn-${suffix}`]);
+    assert.equal(agentRow.token_usage.inputTokens, 20);
+    assert.equal(agentRow.duration_ms, "25");
+    await assert.rejects(store.pool.query("UPDATE qwatch_core.agent_runs SET status='failed' WHERE agent_run_id=$1", [agentRunId]), /terminal agent runs are immutable/);
   } finally {
     await store.close();
     await rm(fixtureRoot, { recursive: true, force: true });

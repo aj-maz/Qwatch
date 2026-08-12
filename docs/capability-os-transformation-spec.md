@@ -2300,7 +2300,7 @@ Rules for completing a milestone:
 
 ### Stage 4: Agent Broker
 
-- [ ] **M4A — Durable AgentRun wrapper.** Move Codex App Server ownership behind the Agent Broker and persist profile, resolved model/effort, World, thread/turn, input/output, tool, token, duration, and status lineage while preserving existing prompts and parsers. Gate: all current model-backed paths pass existing tests through recorded AgentRuns.
+- [x] **M4A — Durable AgentRun wrapper.** Move Codex App Server ownership behind the Agent Broker and persist profile, resolved model/effort, World, thread/turn, input/output, tool, token, duration, and status lineage while preserving existing prompts and parsers. Gate: all current model-backed paths pass existing tests through recorded AgentRuns. Report: `docs/implementation-reports/M4A-durable-agent-run-wrapper.md`.
 - [ ] **M4B — Root routing, children, and recovery.** Materialize the Section 15 profiles, explicitly run the root as Sol medium, implement typed spawn/message/steer/await/interrupt coordination, and reconstruct waiting work after restart. Gate: fixture roots launch explicit Luna, Terra, and Sol children and one-shot thread recovery/compaction remains compatible.
 
 ### Stage 5: World Tool Gateway

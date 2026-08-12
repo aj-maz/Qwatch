@@ -72,6 +72,8 @@ The paired filesystem/resource importer publishes verified analysis and register
 
 New compatibility mutations are shadow-published as immutable Core events and objects, then materialized into exact Convex-shaped projection records with per-mutation comparisons. Full replay comparison against a consistent logical export is documented in `docs/shadow-projection-operations.md`; compatibility reads still come from legacy Convex at this stage.
 
+All model-backed compatibility paths now execute through the Agent Broker. At startup it discovers the available Sol model and verifies medium reasoning support; each chat, structured analysis, graph question, dashboard composition, feedback interpretation, and context compaction records a World-pinned AgentRun with protected input/output objects and bounded thread, turn, tool, token, duration, and status lineage. See `docs/agent-broker-operations.md` for inspection and rollback procedures.
+
 ## Generated DAO dashboards and admin learning
 
 The Dashboard workspace uses the versioned catalog in `dashboard/catalog.json`. Codex composes a declarative `qwatch-dashboard-v1` spec from registered components, datasets, and feedback capabilities; it never generates React, database queries, permissions, or mutations. The Agent API validates component/dataset compatibility, feedback targets, collection fields, layout bounds, and agent-created admin input requests before saving a dashboard.
