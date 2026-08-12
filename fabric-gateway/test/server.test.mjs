@@ -58,3 +58,33 @@ test("streams protected image and volume archives only to authenticated Core", a
   });
   assert.deepEqual(calls, [["exportImage", "qwatch-fabric/fixture:v1"], ["importImage", "image-archive"], ["exportVolume", { volume: "qwatch-fabric-fixture-data", image: "qwatch-fabric/fixture:v1" }], ["importVolume", "qwatch-fabric-fixture-data", "qwatch-fabric/fixture:v1", "volume-archive"], ["reconcile", "fixture"]]);
 });
+
+test("reconciles and proxies only the protected repository runner interface", async () => {
+  const calls = [];
+  const controller = {
+    async status() { return { ok: true }; },
+    async reconcileRepositoryRunner(input) { calls.push(["reconcile", input]); return { state: "running" }; },
+    async buildImage(input) { calls.push(["build", input.image]); return { image: input.image, imageId: "sha256:fixture" }; },
+  };
+  const fetchImpl = async (url, options) => {
+    calls.push(["runner", url, options.headers["x-qwatch-runner-token"], JSON.parse(options.body)]);
+    return Response.json({ schemaVersion: "repository-search-v2", matches: [] });
+  };
+  const server = createFabricGatewayServer({ fabricController: controller, gatewayToken: "fixture-token", runnerToken: "runner-token-at-least-sixteen", runnerBaseUrl: "http://fabric-daemon:14600", fetchImpl });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const headers = { authorization: "Bearer fixture-token", "content-type": "application/json" };
+    assert.equal((await fetch(`${url}/v1/protected/runner/build`, { method: "POST", headers, body: JSON.stringify({ dockerfile: "FROM scratch", files: [] }) })).status, 200);
+    assert.equal((await fetch(`${url}/v1/protected/runner/reconcile`, { method: "POST", headers, body: JSON.stringify({ image: "qwatch-fabric/repository-runner:v1" }) })).status, 200);
+    const proxy = await fetch(`${url}/v1/protected/runner/call`, { method: "POST", headers, body: JSON.stringify({ path: "/capabilities/repository/search", body: { runId: "run-0001", query: "owner" } }) });
+    assert.equal(proxy.status, 200);
+    assert.deepEqual(await proxy.json(), { schemaVersion: "repository-search-v2", matches: [] });
+    assert.deepEqual(calls[0], ["build", "qwatch-fabric/repository-runner:v1"]);
+    assert.equal(calls[1][0], "reconcile");
+    assert.equal(calls[2][2], "runner-token-at-least-sixteen");
+    assert.equal((await fetch(`${url}/v1/protected/runner/call`, { method: "POST", headers, body: JSON.stringify({ path: "/admin", body: {} }) })).status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

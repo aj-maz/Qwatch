@@ -3,6 +3,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
 import { listRecoverableAgentRuns, recordAgentRunUpdate } from "./agent-run-store.mjs";
+import { publishRunnerArtifact } from "./fabric-runner.mjs";
 import { publishShadowMutation } from "./shadow-projection.mjs";
 
 const MAX_MIRROR_BODY_BYTES = 2 * 1024 * 1024;
@@ -175,7 +176,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null, fabricRecovery = null }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, runnerToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null, fabricRecovery = null, fabricRunner = null }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -264,6 +265,56 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
     }
 
     const internalUrl = new URL(request.url, "http://core.invalid");
+    const runnerMatch = internalUrl.pathname.match(/^\/internal\/core\/runner(\/(?:tasks\/(?:intake|extraction|compile|facts)|capabilities\/(?:repository\/(?:search|read)|analysis\/slither)))$/);
+    if (request.method === "POST" && internalUrl.pathname === "/internal/core/runner/deploy") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      if (!fabricRunner) {
+        response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Fabric repository runner unavailable" }));
+        return;
+      }
+      try {
+        const input = JSON.parse((await collectRequest(request)).toString("utf8"));
+        const build = await fabricRunner.control("build", input);
+        const deployment = await fabricRunner.control("reconcile", { image: "qwatch-fabric/repository-runner:v1" });
+        const active = await store.getActiveWorld({ kind: "installation" });
+        const evidence = await store.putObject({ bytes: `${JSON.stringify({ schemaVersion: "qwatch-repository-runner-deployment-v1", worldRevisionId: active?.worldRevisionId ?? null, build, deployment }, null, 2)}\n`, mediaType: "application/json", provenance: { kind: "repository-runner-deployment" } });
+        await store.appendEvent({ eventType: "repository.runner.deployed", scope: { kind: "installation" }, worldRevisionId: active.worldRevisionId, actor: { kind: "kernel", id: "kernel.fabric-reconciler@1" }, correlationId: "qwatch.repository.runner-stack@1", payloadObjectId: evidence.objectId, occurredAt: new Date().toISOString(), recordedAt: new Date().toISOString(), provenance: { interface: "qwatch.fabric.gateway@1" } });
+        response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ build, deployment, evidenceObjectId: evidence.objectId, worldRevisionId: active.worldRevisionId }));
+      } catch (error) {
+        response.writeHead(/Invalid|Unsafe|exceeds|required|bounded/.test(error?.message ?? "") ? 400 : 502, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: error.message || "Fabric runner deployment failed" }));
+      }
+      return;
+    }
+    if (request.method === "POST" && runnerMatch) {
+      if (!runnerToken || !constantTimeEqual(request.headers["x-qwatch-runner-token"], runnerToken)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized runner request" }));
+        return;
+      }
+      if (!fabricRunner) {
+        response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Fabric repository runner unavailable" }));
+        return;
+      }
+      try {
+        const body = JSON.parse((await collectRequest(request)).toString("utf8") || "{}");
+        const result = await fabricRunner.call(runnerMatch[1], body);
+        const value = result.status >= 200 && result.status < 300 ? await publishRunnerArtifact(store, result.value, { runnerPath: runnerMatch[1] }) : result.value;
+        response.writeHead(result.status, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify(value));
+      } catch (error) {
+        response.writeHead(/Invalid|match|path|JSON/.test(error?.message ?? "") ? 400 : 502, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: error.message || "Fabric runner operation failed" }));
+      }
+      return;
+    }
     if (request.method === "GET" && internalUrl.pathname === "/internal/core/tools/catalog") {
       if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
         response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });

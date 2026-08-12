@@ -32,7 +32,29 @@ function send(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-export function createFabricGatewayServer({ fabricController, gatewayToken }) {
+const RUNNER_PATHS = new Set([
+  "/tasks/intake",
+  "/tasks/extraction",
+  "/tasks/compile",
+  "/tasks/facts",
+  "/capabilities/repository/search",
+  "/capabilities/repository/read",
+  "/capabilities/analysis/slither",
+]);
+
+async function callRepositoryRunner({ baseUrl, token, path, body, fetchImpl }) {
+  if (!RUNNER_PATHS.has(path)) throw new Error("Invalid protected repository-runner path");
+  const response = await fetchImpl(`${baseUrl.replace(/\/$/, "")}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-qwatch-runner-token": token },
+    body: JSON.stringify(body ?? {}),
+    signal: AbortSignal.timeout(15 * 60_000),
+  });
+  const value = await response.json().catch(() => ({ error: "Repository runner returned invalid JSON" }));
+  return { status: response.status, value };
+}
+
+export function createFabricGatewayServer({ fabricController, gatewayToken, runnerToken = null, runnerBaseUrl = "http://fabric-daemon:14600", fetchImpl = fetch }) {
   if (!fabricController || !gatewayToken) throw new Error("Fabric controller and gateway token are required");
   return createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/health/live") return send(response, 200, { ok: true });
@@ -78,6 +100,21 @@ export function createFabricGatewayServer({ fabricController, gatewayToken }) {
         const input = await readJson(request);
         return send(response, 200, await fabricController.reconcileStack(input.manifest));
       }
+      if (request.method === "POST" && url.pathname === "/v1/protected/runner/reconcile") {
+        if (!runnerToken) throw new Error("Protected repository-runner token is required");
+        const input = await readJson(request);
+        return send(response, 200, await fabricController.reconcileRepositoryRunner({ image: input.image, token: runnerToken }));
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/runner/build") {
+        const input = await readJson(request);
+        return send(response, 200, await fabricController.buildImage({ image: "qwatch-fabric/repository-runner:v1", dockerfile: input.dockerfile, files: input.files }));
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/runner/call") {
+        if (!runnerToken) throw new Error("Protected repository-runner token is required");
+        const input = await readJson(request);
+        const result = await callRepositoryRunner({ baseUrl: runnerBaseUrl, token: runnerToken, path: input.path, body: input.body, fetchImpl });
+        return send(response, result.status, result.value);
+      }
       if (request.method !== "POST" || url.pathname !== "/v1/tools/call") return send(response, 404, { error: "Not found" });
       const input = await readJson(request);
       if (typeof input.toolRunId !== "string" || !/^tool-run-[0-9a-f-]{36}$/i.test(input.toolRunId)) throw new Error("Invalid toolRunId");
@@ -96,7 +133,7 @@ export function main() {
   const gatewayToken = process.env.FABRIC_GATEWAY_TOKEN;
   if (!gatewayToken) throw new Error("FABRIC_GATEWAY_TOKEN is required");
   const fabricController = new FabricController({ docker: new DockerEngineClient({ baseUrl: process.env.FABRIC_DOCKER_URL }), expectedRoot: process.env.FABRIC_EXPECTED_ROOT });
-  const server = createFabricGatewayServer({ fabricController, gatewayToken });
+  const server = createFabricGatewayServer({ fabricController, gatewayToken, runnerToken: process.env.FABRIC_RUNNER_TOKEN, runnerBaseUrl: process.env.FABRIC_RUNNER_URL });
   server.listen(port, "0.0.0.0", () => console.log(`Qwatch Fabric Gateway listening on http://0.0.0.0:${port}`));
   return server;
 }

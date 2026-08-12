@@ -22,4 +22,4 @@ USER node
 ENV PORT=4600
 EXPOSE 4600
 
-CMD ["npm", "run", "dev"]
+CMD ["npm", "start"]

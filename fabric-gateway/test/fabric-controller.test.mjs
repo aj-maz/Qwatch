@@ -71,3 +71,25 @@ test("reconciles only private least-privilege stacks with mandatory limits", asy
   assert.deepEqual(await controller.removeStack({ project: "fixture" }), { project: "fixture", removedContainers: 1, retainedVolumes: true });
   assert.equal(docker.volumes.size, 1);
 });
+
+test("materializes the protected repository runner with gateway-only ingress", async () => {
+  const docker = new FakeDocker();
+  const controller = new FabricController({ docker });
+  const result = await controller.reconcileRepositoryRunner({ token: "runner-token-at-least-sixteen" });
+  assert.equal(result.gateway.kind, "fabric-control-only");
+  assert.equal(result.gateway.port, 14600);
+  const config = docker.createdConfigs[0];
+  assert.equal(config.Image, "qwatch-fabric/repository-runner:v1");
+  assert.deepEqual(config.HostConfig.PortBindings, { "4600/tcp": [{ HostIp: "0.0.0.0", HostPort: "14600" }] });
+  assert.equal(config.HostConfig.ReadonlyRootfs, true);
+  assert.deepEqual(config.HostConfig.CapDrop, ["ALL"]);
+  assert.deepEqual(config.HostConfig.SecurityOpt, ["no-new-privileges"]);
+  assert.deepEqual(config.HostConfig.Mounts, [{ Type: "volume", Source: "qwatch-fabric-repository-runner-work", Target: "/work", ReadOnly: false }]);
+  assert.match(config.HostConfig.Tmpfs["/tmp"], /nosuid,nodev/);
+  assert.equal(config.HostConfig.Memory, 2048 * 1024 * 1024);
+  assert.equal(config.HostConfig.NanoCpus, 2000 * 1_000_000);
+  assert.equal(config.HostConfig.PidsLimit, 256);
+  assert(config.Env.some((entry) => entry.startsWith("RUNNER_TOKEN=")));
+  assert.equal(config.Env.some((entry) => /CORE|RPC|DATABASE/.test(entry)), false);
+  await assert.rejects(controller.reconcileRepositoryRunner({ image: "qwatch-fabric/other:v1", token: "runner-token-at-least-sixteen" }), /Invalid protected/);
+});

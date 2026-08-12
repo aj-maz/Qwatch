@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -283,4 +284,28 @@ test("authenticates protected Fabric declaration, capture, inspection, and recon
   const reconstructed = await fetch(`${routerUrl}/internal/core/fabric/deployments/recovery.fixture/reconstruct`, { method: "POST", headers: { authorization: "Bearer fabric-token" } });
   assert.deepEqual(await reconstructed.json(), { deploymentId: "recovery.fixture", restoredImages: 1, restoredVolumes: 1 });
   assert.deepEqual(calls, [["declare", "recovery.fixture"], ["capture", "recovery.fixture"], ["inspect", "recovery.fixture"], ["reconstruct", "recovery.fixture"]]);
+});
+
+test("proxies the authenticated Fabric runner and publishes verified artifact bytes", async () => {
+  const upstream = createServer((_request, response) => response.end("unused"));
+  const store = await coreStore();
+  await bootstrapLegacyWorld(store);
+  const profile = { schemaVersion: "repo-profile-v2", inventory: { repositoryCount: 1 } };
+  const bytes = Buffer.from(`${JSON.stringify(profile, null, 2)}\n`);
+  const calls = [];
+  const fabricRunner = {
+    async call(pathname, body) {
+      calls.push([pathname, body]);
+      return { status: 200, value: { profile, artifact: { relativePath: "runs/run-0001/artifacts/intake/repo-profile.json", contentHash: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, mimeType: "application/json" } } };
+    },
+  };
+  const router = createWorldRouter({ store, upstreamUrl: await listen(upstream), runnerToken: "runner-token", fabricRunner });
+  const routerUrl = await listen(router.server);
+  assert.equal((await fetch(`${routerUrl}/internal/core/runner/tasks/intake`, { method: "POST", body: "{}" })).status, 401);
+  const response = await fetch(`${routerUrl}/internal/core/runner/tasks/intake`, { method: "POST", headers: { "x-qwatch-runner-token": "runner-token", "content-type": "application/json" }, body: JSON.stringify({ runId: "run-0001" }) });
+  assert.equal(response.status, 200);
+  const value = await response.json();
+  assert.equal(value.artifact.objectId, `sha256:${value.artifact.contentHash}`);
+  assert.deepEqual((await store.getObject(value.artifact.objectId)).bytes, bytes);
+  assert.deepEqual(calls, [["/tasks/intake", { runId: "run-0001" }]]);
 });

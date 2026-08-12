@@ -96,6 +96,23 @@ For a total-loss drill, first record the exact deployment ID, World, manifest ha
 
 A missing `fabric.deployment.reconstructed` event means the attempt did not complete and must not be treated as success. Re-running reconstruction is idempotent for the same immutable bundle.
 
+## Versioned repository runner
+
+M7 packages the compatibility repository runner as `qwatch-fabric/repository-runner:v1` and binds it through `qwatch.repository.runner-stack@1` in `qwatch.world.repository-runner@1`. Build and reconcile the pinned source through Core:
+
+~~~text
+node scripts/deploy-fabric-runner.mjs
+node scripts/verify-fabric-runner-live.mjs
+~~~
+
+The deploy command sends only the repository runner Dockerfile, package manifest, and server source to the authenticated internal Core route. Core asks the protected gateway to build the fixed tag, reconciles the one fixed stack shape, and stores immutable deployment evidence. The verifier performs a real public GitHub checkout, requires a full commit SHA, checks exact search/read evidence, and requires the Core object ID to equal the runner artifact content hash.
+
+The runner is reachable only through a fixed port in the nested daemon's network namespace. Docker Desktop displays that inner binding as `0.0.0.0:14600`, but the outer `fabric-daemon` service publishes no host port; only members of the internal `fabric-control` network can reach it. Fabric Gateway authenticates and allowlists the seven compatibility HTTP routes. World Router authenticates the legacy runner token and verifies artifact bytes, size, and SHA-256 before adding an immutable Core object ID.
+
+The workload receives `RUNNER_TOKEN`, `PORT`, and `RUNNER_ROOT` only. It receives no Core URL/credential, Core object/database mount, RPC URL/credential, Docker socket, host bind, device, privilege, or host namespace. It has a read-only root, all capabilities dropped, `no-new-privileges`, one named `/work` volume, a bounded executable `/tmp`, 2 GiB memory, 2 CPUs, and 256 PIDs.
+
+For rollback, set `REPO_RUNNER_URL` on DAO orchestrator back to `http://repo-runner:4600`, reactivate `qwatch.world.fabric-foundry@1`, and restart World Router/DAO orchestrator. Retain the inner image and `qwatch-fabric-repository-runner-work` volume until protected large-image/source reconstruction is available; the outer compatibility runner remains present during migration.
+
 ## Rollback
 
 Atomically reactivate `qwatch.world.tool-gateway@1`, let Fabric AgentRuns drain, and disable the Fabric bindings. Restore the M5 World Router image if necessary. Fabric containers/images/networks/volumes may then be removed only after every durable deployment has a verified protected capture. Retain Core objects, Fabric recovery registry rows, events, catalogs, AgentRuns, ToolRuns, active-pointer history, legacy adapter, and Convex data; these are the reconstruction authority and must not be deleted.

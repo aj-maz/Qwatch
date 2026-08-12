@@ -1,8 +1,10 @@
 import { bootstrapAgentProfiles } from "./bootstrap-agent-profiles.mjs";
 import { bootstrapFabricFoundry } from "./bootstrap-fabric-foundry.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
+import { bootstrapRepositoryRunner } from "./bootstrap-repository-runner.mjs";
 import { bootstrapToolCatalog } from "./bootstrap-tool-catalog.mjs";
 import { FabricProtectedClient, FabricRecoveryService } from "./fabric-recovery.mjs";
+import { FabricRunnerClient } from "./fabric-runner.mjs";
 import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
 import { createFabricCapabilityAdapter, createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
@@ -20,10 +22,12 @@ await bootstrapAgentProfiles(store);
 await bootstrapLegacyWorld(store);
 await bootstrapToolCatalog(store);
 await bootstrapFabricFoundry(store);
+await bootstrapRepositoryRunner(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
 const fabricRecovery = new FabricRecoveryService({ store, fabricClient: new FabricProtectedClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN }) });
+const fabricRunner = new FabricRunnerClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
 const toolGateway = new WorldToolGateway({
   store,
   downstreamCall: async (input) => input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
@@ -35,6 +39,8 @@ const router = createWorldRouter({
   mirrorToken: process.env.CORE_MIRROR_TOKEN,
   toolGateway,
   fabricRecovery,
+  fabricRunner,
+  runnerToken: process.env.RUNNER_TOKEN,
   onMirrorError(error) {
     console.error("World Router mirror error", error);
   },

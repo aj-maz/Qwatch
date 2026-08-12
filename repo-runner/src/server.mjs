@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 
 const port = Number(process.env.PORT ?? 4600);
 const runnerToken = process.env.RUNNER_TOKEN;
-const runnerRoot = "/work";
+const runnerRoot = path.resolve(process.env.RUNNER_ROOT ?? "/work");
 const analysisRoot = path.join(runnerRoot, "runs");
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REPO_BYTES = 500 * 1024 * 1024;
@@ -907,6 +907,7 @@ async function readRepository(request) {
     : repositories.find((entry) => entry.isPrimary) ?? repositories[0];
   if (!repository) throw new HttpError(404, `Repository workspace was not found: ${workspaceKey ?? "primary"}`);
   const absolutePath = await safeRepositoryPath(repository.root, relativePath);
+  const canonicalRoot = await realpath(repository.root);
   const info = await stat(absolutePath);
   if (!info.isFile()) throw new HttpError(400, "Repository path is not a file");
   if (info.size > 2 * 1024 * 1024) throw new HttpError(413, "Repository file exceeds the 2 MB direct-read limit");
@@ -919,7 +920,7 @@ async function readRepository(request) {
     repoUrl: repository.repoUrl,
     commitSha: repository.commitSha,
     role: repository.role,
-    path: path.relative(repository.root, absolutePath).split(path.sep).join("/"),
+    path: path.relative(canonicalRoot, absolutePath).split(path.sep).join("/"),
     startLine: firstLine,
     endLine: firstLine + selected.length - 1,
     totalLines: lines.length,

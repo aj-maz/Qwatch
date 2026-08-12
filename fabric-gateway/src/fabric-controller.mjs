@@ -186,6 +186,51 @@ export class FabricController {
     return { project, network: networkName, deployments };
   }
 
+  async reconcileRepositoryRunner({ image = "qwatch-fabric/repository-runner:v1", token, publishedPort = 14600 }) {
+    await this.status();
+    if (image !== "qwatch-fabric/repository-runner:v1") throw new Error("Invalid protected repository-runner image");
+    if (typeof token !== "string" || token.length < 16 || token.length > 256) throw new Error("Invalid protected repository-runner token");
+    if (publishedPort !== 14600) throw new Error("Invalid protected repository-runner gateway port");
+    const project = "repository-runner";
+    const service = "runner";
+    const networkName = `qwatch-fabric-${project}`;
+    const labels = { "qwatch.fabric.project": project, "qwatch.fabric.managed": "true", "qwatch.fabric.protected-ingress": "repository-runner-v1" };
+    if (!await this.docker.inspectNetwork(networkName)) await this.docker.createNetwork(networkName, labels);
+    const volumeName = "qwatch-fabric-repository-runner-work";
+    if (!await this.docker.inspectVolume(volumeName)) await this.docker.createVolume(volumeName, { ...labels, "qwatch.fabric.volume": "work" });
+    const limits = { memoryMiB: 2048, cpuMillis: 2000, pids: 256 };
+    const desired = canonical({ project, service, image, tokenHash: sha256(token), publishedPort, limits, volumeName });
+    const manifestHash = sha256(JSON.stringify(desired));
+    const name = containerName(project, service);
+    const existing = await this.docker.inspectContainer(name);
+    if (existing && existing.Config?.Labels?.["qwatch.fabric.manifest-hash"] !== manifestHash) await this.docker.removeContainer(existing.Id ?? name);
+    let container = existing?.Config?.Labels?.["qwatch.fabric.manifest-hash"] === manifestHash ? existing : null;
+    if (!container) {
+      const created = await this.docker.createContainer(name, {
+        Image: image,
+        Env: [`RUNNER_TOKEN=${token}`, "PORT=4600", "RUNNER_ROOT=/work"],
+        ExposedPorts: { "4600/tcp": {} },
+        Labels: { ...labels, "qwatch.fabric.service": service, "qwatch.fabric.manifest-hash": manifestHash },
+        HostConfig: {
+          Memory: limits.memoryMiB * 1024 * 1024,
+          NanoCpus: limits.cpuMillis * 1_000_000,
+          PidsLimit: limits.pids,
+          ReadonlyRootfs: true,
+          CapDrop: ["ALL"],
+          SecurityOpt: ["no-new-privileges"],
+          Mounts: [{ Type: "volume", Source: volumeName, Target: "/work", ReadOnly: false }],
+          Tmpfs: { "/tmp": "rw,exec,nosuid,nodev,size=536870912,mode=1777" },
+          NetworkMode: networkName,
+          PortBindings: { "4600/tcp": [{ HostIp: "0.0.0.0", HostPort: String(publishedPort) }] },
+        },
+        NetworkingConfig: { EndpointsConfig: { [networkName]: {} } },
+      });
+      container = { Id: created.Id, State: { Running: false } };
+    }
+    if (!container.State?.Running) await this.docker.startContainer(container.Id ?? name);
+    return { project, service, containerName: name, image, manifestHash, limits, gateway: { kind: "fabric-control-only", port: publishedPort }, volume: volumeName, state: "running" };
+  }
+
   async inspectStack({ project }) {
     await this.status();
     requireName(project, "project");

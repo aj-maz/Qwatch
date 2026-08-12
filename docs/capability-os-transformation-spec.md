@@ -2314,7 +2314,7 @@ Rules for completing a milestone:
 
 ### Stage 7: repository capability extraction
 
-- [ ] **M7 — Versioned repository runner interfaces.** Package the runner as the first Fabric stack; register checkout, workspace, profile, extraction, search, read, compile, facts, and Slither interfaces; publish runner artifacts into Core objects. Gate: pinned fixture outputs and safety bounds match the legacy runner and the container receives no Core or RPC credential.
+- [x] **M7 — Versioned repository runner interfaces.** Package the runner as the first Fabric stack; register checkout, workspace, profile, extraction, search, read, compile, facts, and Slither interfaces; publish runner artifacts into Core objects. Gate: pinned fixture outputs and safety bounds match the legacy runner and the container receives no Core or RPC credential. Report: `docs/implementation-reports/M7-versioned-repository-runner.md`.
 
 ### Stage 8: generic workflow execution
 
