@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { PostgresPreservationStore } from "../src/postgres-preservation-store.mjs";
 import { applyLegacyConvexImportPlan, buildLegacyConvexImportPlan, getPostgresLegacyProjection } from "../src/legacy-convex-importer.mjs";
 import { EXPECTED_TABLES } from "../src/legacy-convex-contract.mjs";
+import { applyLegacyFilesAndResources, buildLegacyFilesystemImportPlan, buildRpcResourceMigrationPlan, resolveLegacyFile } from "../src/legacy-files-resources.mjs";
 
 const databaseUrl = process.env.CORE_TEST_DATABASE_URL;
 
 test("PostgreSQL store preserves immutable records, pointer CAS, and event ordering", { skip: !databaseUrl }, async () => {
   const suffix = randomUUID();
   const createdAt = "2026-08-12T00:00:00.000Z";
+  const fixtureRoot = await mkdtemp(path.join(os.tmpdir(), "qwatch-postgres-m2b-"));
   const store = new PostgresPreservationStore({
     databaseUrl,
     objectRoot: process.env.CORE_TEST_OBJECT_ROOT ?? "/core-objects/integration-tests",
@@ -61,6 +66,11 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     const tables = Object.fromEntries(EXPECTED_TABLES.map((table) => [table, []]));
     const dao = { _id: `legacy-dao-${suffix}`, _creationTime: 1234, name: "PostgreSQL import fixture", createdAt: 1234 };
     tables.daos.push(dao);
+    tables.conversations.push({ _id: `conversation-${suffix}`, _creationTime: 1235, daoId: dao._id, kind: "bootstrap", createdAt: 1235, updatedAt: 1235 });
+    const endpoint = `https://rpc.example.invalid/${suffix}`;
+    const endpointFingerprint = createHash("sha256").update(endpoint).digest("hex");
+    tables.rpcProviders.push({ _id: `provider-${suffix}`, _creationTime: 1236, daoId: dao._id, endpoint, endpointFingerprint, providerId: `provider-${suffix}`, chainId: 1, kind: "user_private", scope: "dao", source: "chat", enabled: true, preferred: true, status: "healthy", supportedFeatures: [], failureCount: 0, createdAt: 1236, updatedAt: 1236 });
+    tables.rpcSecretStaging.push({ _id: `staging-${suffix}`, _creationTime: 1237, daoId: dao._id, conversationId: `conversation-${suffix}`, secretRef: `rpc-secret:${suffix}`, endpoint, endpointFingerprint, actorId: "test", expiresAt: 2000, createdAt: 1237 });
     const plan = buildLegacyConvexImportPlan({ tables }, { importedAt: createdAt });
     const imports = await Promise.all([
       applyLegacyConvexImportPlan(store, plan, { worldRevisionId }),
@@ -71,9 +81,45 @@ test("PostgreSQL store preserves immutable records, pointer CAS, and event order
     const repeated = await applyLegacyConvexImportPlan(store, plan, { worldRevisionId });
     assert.equal(repeated.alreadyImported, true);
     const reconciliation = await store.pool.query("SELECT total_records,orphan_count FROM qwatch_core.legacy_import_batches WHERE import_batch_id=$1", [plan.importBatchId]);
-    assert.equal(Number(reconciliation.rows[0].total_records), 1);
+    assert.equal(Number(reconciliation.rows[0].total_records), 4);
     assert.equal(Number(reconciliation.rows[0].orphan_count), 0);
+
+    const analysisRoot = path.join(fixtureRoot, "analysis");
+    const workspaceRoot = path.join(fixtureRoot, "work");
+    await mkdir(path.join(analysisRoot, "runs/run-fixture/artifacts/assembly"), { recursive: true });
+    await mkdir(path.join(workspaceRoot, "run-fixture/primary/out"), { recursive: true });
+    const artifactBytes = Buffer.from("postgres artifact\n");
+    await writeFile(path.join(analysisRoot, "runs/run-fixture/artifacts/assembly/manifest.json"), artifactBytes);
+    await writeFile(path.join(workspaceRoot, "run-fixture/primary/source.sol"), "contract Test {}\n");
+    await writeFile(path.join(workspaceRoot, "run-fixture/primary/out/build.json"), "{}\n");
+    const filesystemPlan = await buildLegacyFilesystemImportPlan({
+      analysisRoot,
+      workspaceRoot,
+      logicalImportBatchId: plan.importBatchId,
+      importedAt: createdAt,
+      artifacts: [
+        { _id: "artifact-ok", runId: "run-fixture", phase: "assembly", kind: "manifest", relativePath: "runs/run-fixture/artifacts/assembly/manifest.json", contentHash: createHash("sha256").update(artifactBytes).digest("hex"), size: artifactBytes.length, mimeType: "application/json" },
+        { _id: "artifact-missing", runId: "run-fixture", phase: "assembly", kind: "report", relativePath: "runs/run-fixture/artifacts/assembly/report.md", contentHash: "0".repeat(64), size: 1, mimeType: "text/markdown" },
+      ],
+      registeredRunnerPaths: ["run-fixture/primary/out/build.json"],
+    });
+    const resourcePlan = buildRpcResourceMigrationPlan({ tables, logicalImportBatchId: plan.importBatchId, watermark: 1500, importedAt: createdAt });
+    const filesResult = await applyLegacyFilesAndResources(store, { filesystemPlan, resourcePlan, worldRevisionId });
+    assert.equal(filesResult.alreadyImported, false);
+    const resolved = await resolveLegacyFile(store, "analysis-data", "runs/run-fixture/artifacts/assembly/manifest.json");
+    assert.equal(resolved.verification_status, "verified");
+    assert.equal((await store.getObject(resolved.object_id)).bytes.toString("utf8"), artifactBytes.toString("utf8"));
+    const resourceRows = await store.pool.query("SELECT sanitized_metadata,secret_object_id,lifecycle_state FROM qwatch_core.resources WHERE source_legacy_record_id IN ($1,$2)", [
+      `legacy-record:${createHash("sha256").update(`convex\0rpcProviders\0provider-${suffix}`).digest("hex")}`,
+      `legacy-record:${createHash("sha256").update(`convex\0rpcSecretStaging\0staging-${suffix}`).digest("hex")}`,
+    ]);
+    assert.equal(resourceRows.rowCount, 2);
+    assert(!JSON.stringify(resourceRows.rows).includes(endpoint));
+    assert(resourceRows.rows.every((row) => row.secret_object_id));
+    const missingEvent = await store.pool.query("SELECT 1 FROM qwatch_core.events WHERE correlation_id=$1 AND event_type='migration.artifact.missing'", [filesystemPlan.fileImportBatchId]);
+    assert.equal(missingEvent.rowCount, 1);
   } finally {
     await store.close();
+    await rm(fixtureRoot, { recursive: true, force: true });
   }
 });

@@ -4,7 +4,7 @@ import path from "node:path";
 import pg from "pg";
 
 const { Pool } = pg;
-const MIGRATIONS = ["001_preservation_kernel", "002_legacy_convex_import"];
+const MIGRATIONS = ["001_preservation_kernel", "002_legacy_convex_import", "003_legacy_files_resources"];
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");

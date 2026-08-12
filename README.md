@@ -68,6 +68,8 @@ The migration kernel lives under `core-plane/`. PostgreSQL is authoritative for 
 
 The Stage 2 logical importer consumes only an extracted Convex export, never Convex's internal PostgreSQL layout. It preserves every source document, `_id`, `_creationTime`, table position, dependency order, and reference as immutable `legacyRef` records. See `docs/legacy-convex-import-operations.md` for the protected operator workflow; the current live dataset is not imported automatically during normal startup.
 
+The paired filesystem/resource importer publishes verified analysis and registered runner bytes to Core objects, inventories rebuildable workspaces, records mismatches instead of blessing them, and replaces visible RPC endpoints with opaque protected resource references. Its operator workflow is in `docs/legacy-files-resources-operations.md`.
+
 ## Generated DAO dashboards and admin learning
 
 The Dashboard workspace uses the versioned catalog in `dashboard/catalog.json`. Codex composes a declarative `qwatch-dashboard-v1` spec from registered components, datasets, and feedback capabilities; it never generates React, database queries, permissions, or mutations. The Agent API validates component/dataset compatibility, feedback targets, collection fields, layout bounds, and agent-created admin input requests before saving a dashboard.
