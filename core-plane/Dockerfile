@@ -8,6 +8,7 @@ RUN npm ci --omit=dev
 COPY core-plane/src ./src
 COPY core-plane/migrations ./migrations
 COPY core-plane/test ./test
+COPY core-plane/fixtures ./fixtures
 COPY shared /shared
 
 RUN mkdir -p /core-objects && chown node:node /core-objects

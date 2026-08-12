@@ -5,6 +5,7 @@ import { bootstrapM9aDomainCells } from "./bootstrap-m9a-domain-cells.mjs";
 import { bootstrapM9bGraphCells } from "./bootstrap-m9b-graph-cells.mjs";
 import { bootstrapM9cProductCells } from "./bootstrap-m9c-product-cells.mjs";
 import { bootstrapM10CompatibilityCutover } from "./bootstrap-m10-compatibility-cutover.mjs";
+import { bootstrapM11Candidate } from "./bootstrap-m11-candidate.mjs";
 import { bootstrapRepositoryRunner } from "./bootstrap-repository-runner.mjs";
 import { bootstrapRunEngine } from "./bootstrap-run-engine.mjs";
 import { bootstrapScheduler } from "./bootstrap-scheduler.mjs";
@@ -35,6 +36,7 @@ await bootstrapM9aDomainCells(store);
 await bootstrapM9bGraphCells(store);
 await bootstrapM9cProductCells(store);
 await bootstrapM10CompatibilityCutover(store);
+await bootstrapM11Candidate(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });

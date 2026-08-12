@@ -261,6 +261,22 @@ export class PostgresPreservationStore {
     }
   }
 
+  async activateWorld({ scope, worldRevisionId, expectedCurrent, changedAt, actor = { kind: "activation-controller" }, event }) {
+    const world = await this.getWorldRevision(worldRevisionId); const { scopeKind, scopeId, scopeKey } = scopeParts(scope);
+    if (world.scopeKey !== scopeKey || event.worldRevisionId !== worldRevisionId) throw new Error("Atomic activation World/scope mismatch");
+    if (event.payloadObjectId) await this.getObjectMetadata(event.payloadObjectId);
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [scopeKey]);
+      const currentResult = await client.query("SELECT * FROM qwatch_core.active_worlds WHERE scope_key=$1 FOR UPDATE", [scopeKey]); const current = currentResult.rows[0]?.world_revision_id ?? null;
+      if (current !== expectedCurrent) throw new Error(`Active World compare-and-swap failed for ${scopeKey}`);
+      const sequenceResult = await client.query("SELECT COALESCE(MAX(scope_sequence),0)+1 AS next FROM qwatch_core.events WHERE scope_key=$1", [scopeKey]); const timestamp = event.recordedAt ?? changedAt ?? new Date().toISOString();
+      const eventResult = await client.query(`INSERT INTO qwatch_core.events(event_id,event_type,scope_kind,scope_id,scope_sequence,occurred_at,recorded_at,world_revision_id,actor,correlation_id,causation_id,payload_object_id,provenance) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`, [event.eventId, event.eventType, scopeKind, scopeId, Number(sequenceResult.rows[0].next), event.occurredAt ?? timestamp, timestamp, worldRevisionId, JSON.stringify(event.actor ?? actor), event.correlationId ?? event.eventId, event.causationId ?? null, event.payloadObjectId ?? null, JSON.stringify(event.provenance ?? {})]);
+      await client.query(`INSERT INTO qwatch_core.active_worlds(scope_kind,scope_id,world_revision_id,previous_world_revision_id,changed_at,actor) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(scope_key) DO UPDATE SET world_revision_id=EXCLUDED.world_revision_id,previous_world_revision_id=EXCLUDED.previous_world_revision_id,changed_at=EXCLUDED.changed_at,actor=EXCLUDED.actor`, [scopeKind, scopeId, worldRevisionId, current, changedAt ?? timestamp, JSON.stringify(actor)]);
+      await client.query("COMMIT"); return { event: fromEventRow(eventResult.rows[0]), pointer: await this.getActiveWorld(scope) };
+    } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  }
+
   async appendEvent(input) {
     const client = await this.pool.connect();
     const { scopeKind, scopeId, scopeKey } = scopeParts(input.scope);
