@@ -147,11 +147,15 @@ services:
       CORE_MIRROR_TOKEN: qwatch-local-core-mirror
       LEGACY_CAPABILITY_TOKEN: qwatch-local-readonly-capabilities
       LEGACY_CAPABILITY_URL: http://dao-orchestrator:4700/internal/capabilities/call
+      FABRIC_GATEWAY_TOKEN: qwatch-local-fabric-gateway
+      FABRIC_GATEWAY_URL: http://fabric-gateway:4800/v1/tools/call
       PORT: "4400"
     depends_on:
       core-postgres:
         condition: service_healthy
       dao-orchestrator:
+        condition: service_healthy
+      fabric-gateway:
         condition: service_healthy
     healthcheck:
       test:
@@ -169,6 +173,63 @@ services:
       - "4500:4400"
     volumes:
       - core-objects:/core-objects
+    networks:
+      - default
+      - fabric-control
+
+  fabric-daemon:
+    image: docker:28-dind-rootless
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["--host=tcp://0.0.0.0:2375", "--storage-driver=vfs", "--log-level=error"]
+    healthcheck:
+      test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    pids_limit: 1024
+    mem_limit: 4g
+    cpus: 4
+    volumes:
+      - fabric-daemon-data:/home/rootless/.local/share/docker
+    networks:
+      - fabric-control
+      - fabric-egress
+
+  fabric-gateway:
+    build:
+      context: .
+      dockerfile: fabric-gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      FABRIC_DOCKER_URL: http://fabric-daemon:2375
+      FABRIC_EXPECTED_ROOT: /home/rootless/.local/share/docker
+      FABRIC_GATEWAY_TOKEN: qwatch-local-fabric-gateway
+      PORT: "4800"
+    depends_on:
+      fabric-daemon:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4800/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.5
+    networks:
+      - fabric-control
 
   repo-runner:
     build:
@@ -288,6 +349,10 @@ volumes:
   codex-home:
   analysis-data:
   repo-work:
+  fabric-daemon-data:
 
 networks:
   repo-runner-net:
+  fabric-control:
+    internal: true
+  fabric-egress:

@@ -54,10 +54,11 @@ Do not use a live tar of `postgres-data` or `convex-data` as a database backup. 
 - `convex-data`
 - `core-objects`
 - `core-postgres-data`
+- `fabric-daemon-data`
 - `postgres-data`
 - `repo-work`
 
-`core-objects` may contain sensitive evidence and must be copied consistently with `core-postgres-data`. `convex-config` contains secrets but is normally static. `node-modules` is rebuildable. Every generated Docker copy template mounts its source volume read-only, disables networking, uses a read-only container root, and writes only to a fresh bind-mounted destination.
+`core-objects` may contain sensitive evidence and must be copied consistently with `core-postgres-data`. `fabric-daemon-data` is a quiesced M6A compatibility capture but becomes reconstructible from protected Core records and snapshots in M6B. `convex-config` contains secrets but is normally static. `node-modules` is rebuildable. Every generated Docker copy template mounts its source volume read-only, disables networking, uses a read-only container root, and writes only to a fresh bind-mounted destination.
 
 After extracting a volume copy into a protected directory, create and verify its content-addressed file inventory:
 

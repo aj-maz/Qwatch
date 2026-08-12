@@ -1,9 +1,10 @@
 import { bootstrapAgentProfiles } from "./bootstrap-agent-profiles.mjs";
+import { bootstrapFabricFoundry } from "./bootstrap-fabric-foundry.mjs";
 import { bootstrapLegacyWorld } from "./bootstrap-legacy-world.mjs";
 import { bootstrapToolCatalog } from "./bootstrap-tool-catalog.mjs";
 import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
-import { createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
+import { createFabricCapabilityAdapter, createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
 
 const port = Number(process.env.PORT ?? 4400);
 const databaseUrl = process.env.CORE_DATABASE_URL;
@@ -17,10 +18,13 @@ await store.initialize();
 await bootstrapAgentProfiles(store);
 await bootstrapLegacyWorld(store);
 await bootstrapToolCatalog(store);
+await bootstrapFabricFoundry(store);
 
+const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
+const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
 const toolGateway = new WorldToolGateway({
   store,
-  downstreamCall: createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN }),
+  downstreamCall: async (input) => input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
 });
 
 const router = createWorldRouter({

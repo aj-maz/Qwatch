@@ -2309,7 +2309,8 @@ Rules for completing a milestone:
 
 ### Stage 6: separate Fabric Plane
 
-- [ ] **M6 — Rootless Fabric gateway and recovery rehearsal.** Add operator provisioning, daemon-isolation validation, Fabric Gateway, deployment reconciliation, protected registry/snapshot interfaces, resource limits, and loss/reconstruction drills. Gate: an agent can build/run an arbitrary userspace stack without Core credentials or mounts, and simulated Fabric loss cannot affect Core recovery data.
+- [x] **M6A — Isolated rootless Fabric and Foundry gateway.** Add operator provisioning/validation, a separate rootless daemon and private control network, authenticated Fabric Gateway, mandatory resource/security bounds, World-pinned image-build and stack reconciliation tools, and deployment inspection. Gate: a Sol AgentRun can build and run an arbitrary userspace fixture without a Docker socket, Core credential, host bind, privileged container, host network, device, or directly published port. Report: `docs/implementation-reports/M6A-isolated-rootless-fabric-foundry.md`.
+- [ ] **M6B — Protected Fabric state and total-loss reconstruction.** Add Core-owned deployment/volume/snapshot records, protected registry and snapshot transfer interfaces, reconciliation from the active World, and complete loss/reconstruction drills. Gate: deletion of all Fabric containers/images/volumes cannot alter Core recovery data, and the prior World plus registered durable data reconstructs with matching identities and bytes.
 
 ### Stage 7: repository capability extraction
 

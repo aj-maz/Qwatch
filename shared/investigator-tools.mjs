@@ -252,6 +252,110 @@ export const INTERNAL_TOOL_DEFINITIONS = [
   },
 ];
 
+export const FABRIC_TOOL_DEFINITIONS = [
+  {
+    name: "fabric_status",
+    description: "Inspect the isolated rootless Fabric daemon and its enforced resource/security boundary.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "fabric_image_build",
+    description: "Build a userspace OCI image inside the isolated Fabric daemon from a bounded Dockerfile context.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        image: { type: "string", minLength: 1, maxLength: 160 },
+        dockerfile: { type: "string", minLength: 1, maxLength: 131072 },
+        files: {
+          type: "array",
+          maxItems: 100,
+          items: {
+            type: "object",
+            properties: {
+              path: { type: "string", minLength: 1, maxLength: 240 },
+              content: { type: "string", maxLength: 262144 },
+            },
+            required: ["path", "content"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["image", "dockerfile"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: "fabric_stack_reconcile",
+    description: "Create or reconcile an isolated userspace stack with mandatory memory, CPU, PID, privilege, mount, and network bounds.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", minLength: 1, maxLength: 63 },
+        services: {
+          type: "array",
+          maxItems: 16,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1, maxLength: 63 },
+              image: { type: "string", minLength: 1, maxLength: 160 },
+              command: { type: "array", maxItems: 64, items: { type: "string", maxLength: 4096 } },
+              environment: { type: "array", maxItems: 100, items: { type: "string", maxLength: 4096 } },
+              memoryMiB: { type: "integer", minimum: 64, maximum: 2048 },
+              cpuMillis: { type: "integer", minimum: 50, maximum: 2000 },
+              pids: { type: "integer", minimum: 16, maximum: 512 },
+              readOnlyRoot: { type: "boolean" },
+              volumes: {
+                type: "array",
+                maxItems: 16,
+                items: {
+                  type: "object",
+                  properties: {
+                    name: { type: "string", minLength: 1, maxLength: 63 },
+                    target: { type: "string", minLength: 1, maxLength: 240 },
+                    readOnly: { type: "boolean" },
+                  },
+                  required: ["name", "target"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["name", "image"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["project", "services"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: "fabric_stack_inspect",
+    description: "Inspect deployment state for one isolated Fabric stack without reading container secrets or raw daemon state.",
+    inputSchema: {
+      type: "object",
+      properties: { project: { type: "string", minLength: 1, maxLength: 63 } },
+      required: ["project"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "fabric_stack_remove",
+    description: "Remove one labeled Fabric stack's containers and network while retaining registered durable volumes for explicit recovery policy.",
+    inputSchema: {
+      type: "object",
+      properties: { project: { type: "string", minLength: 1, maxLength: 63 } },
+      required: ["project"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  },
+];
+
 export const TOOL_BINDINGS = {
   run_get_context: { capabilityId: "qwatch.run.context-read", version: "1", operation: "read" },
   rpc_provider_status: { capabilityId: "qwatch.rpc.provider-registry", version: "1", operation: "status" },
@@ -270,7 +374,13 @@ export const TOOL_BINDINGS = {
   workspace_intake: { capabilityId: "qwatch.repository.profile", version: "1", operation: "workspace_intake", internal: true },
   deployment_extract: { capabilityId: "qwatch.repository.deployment-extract", version: "1", operation: "extract", internal: true },
   repository_facts: { capabilityId: "qwatch.repository.fact-extract", version: "1", operation: "extract", internal: true },
+  fabric_status: { capabilityId: "qwatch.fabric.foundry", version: "1", operation: "status" },
+  fabric_image_build: { capabilityId: "qwatch.fabric.foundry", version: "1", operation: "image_build" },
+  fabric_stack_reconcile: { capabilityId: "qwatch.fabric.foundry", version: "1", operation: "stack_reconcile" },
+  fabric_stack_inspect: { capabilityId: "qwatch.fabric.foundry", version: "1", operation: "stack_inspect" },
+  fabric_stack_remove: { capabilityId: "qwatch.fabric.foundry", version: "1", operation: "stack_remove" },
 };
 
-export const ALL_TOOL_DEFINITIONS = [...INVESTIGATOR_TOOL_DEFINITIONS, ...INTERNAL_TOOL_DEFINITIONS];
+export const COMPATIBILITY_TOOL_DEFINITIONS = [...INVESTIGATOR_TOOL_DEFINITIONS, ...INTERNAL_TOOL_DEFINITIONS];
+export const ALL_TOOL_DEFINITIONS = [...COMPATIBILITY_TOOL_DEFINITIONS, ...FABRIC_TOOL_DEFINITIONS];
 export const TOOL_DEFINITION_BY_NAME = new Map(ALL_TOOL_DEFINITIONS.map((definition) => [definition.name, definition]));

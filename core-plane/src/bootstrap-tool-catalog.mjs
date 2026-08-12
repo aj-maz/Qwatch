@@ -1,4 +1,4 @@
-import { ALL_TOOL_DEFINITIONS, INVESTIGATOR_TOOL_DEFINITIONS, INTERNAL_TOOL_DEFINITIONS, TOOL_BINDINGS } from "../../shared/investigator-tools.mjs";
+import { COMPATIBILITY_TOOL_DEFINITIONS, INVESTIGATOR_TOOL_DEFINITIONS, INTERNAL_TOOL_DEFINITIONS, TOOL_BINDINGS } from "../../shared/investigator-tools.mjs";
 
 export const COMPATIBILITY_TOOL_CATALOG = "qwatch.tool-catalog.current-investigator@1";
 export const TOOL_GATEWAY_WORLD_ID = "qwatch.world.tool-gateway@1";
@@ -27,7 +27,7 @@ function catalogManifest() {
 
 export async function bootstrapToolCatalog(store) {
   const capabilityBindings = {};
-  for (const definition of ALL_TOOL_DEFINITIONS) {
+  for (const definition of COMPATIBILITY_TOOL_DEFINITIONS) {
     const binding = TOOL_BINDINGS[definition.name];
     const schema = await store.putObject({
       bytes: `${JSON.stringify({ schemaVersion: "json-schema-draft-07", alias: definition.name, inputSchema: definition.inputSchema }, null, 2)}\n`,

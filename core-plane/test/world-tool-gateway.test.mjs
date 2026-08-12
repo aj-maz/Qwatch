@@ -7,7 +7,7 @@ import test from "node:test";
 import { bootstrapLegacyWorld } from "../src/bootstrap-legacy-world.mjs";
 import { bootstrapToolCatalog, TOOL_GATEWAY_WORLD_ID } from "../src/bootstrap-tool-catalog.mjs";
 import { FilePreservationStore } from "../src/preservation-store.mjs";
-import { WorldToolGateway } from "../src/world-tool-gateway.mjs";
+import { createFabricCapabilityAdapter, WorldToolGateway } from "../src/world-tool-gateway.mjs";
 
 function attachPool(store, agentRuns) {
   const toolRuns = new Map();
@@ -79,4 +79,23 @@ test("pins catalogs by AgentRun World and exposes a successor capability without
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("Fabric adapter preserves the compatibility envelope and forwards exact native scope", async () => {
+  const requests = [];
+  const adapter = createFabricCapabilityAdapter({
+    baseUrl: "http://fabric.invalid/v1/tools/call",
+    token: "fixture-token",
+    fetchImpl: async (url, init) => {
+      requests.push({ url, init, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ result: { project: "fixture" } }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  const scope = { worldRevisionId: "qwatch.world.fabric-foundry@1", agentRunId: "agent-run-fixture", capabilityId: "qwatch.fabric.foundry", capabilityVersion: "1", operation: "stack_inspect", resources: [] };
+  const result = await adapter({ name: "fabric_stack_inspect", arguments: { project: "fixture" }, toolRunId: "tool-run-00000000-0000-4000-8000-000000000008", credentialScope: scope });
+  assert.deepEqual(Object.keys(result), ["toolRunId", "capability", "status", "startedAt", "completedAt", "result"]);
+  assert.equal(result.capability, "fabric_stack_inspect");
+  assert.deepEqual(result.result, { project: "fixture" });
+  assert.equal(requests[0].init.headers.authorization, "Bearer fixture-token");
+  assert.deepEqual(requests[0].body.credentialScope, scope);
 });

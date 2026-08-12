@@ -129,7 +129,7 @@ export class WorldToolGateway {
     const requested = await this.store.appendEvent({ eventType: "tool.run.requested", scope, worldRevisionId: world.worldRevisionId, actor: { kind: "agent-run", agentRunId: agentRun.agent_run_id }, correlationId: agentRun.correlation_id, payloadObjectId: requestObject.objectId, occurredAt: startedAt, recordedAt: startedAt, provenance: { gateway: "kernel.world-tool-gateway@1", toolRunId, capability: `${binding.capabilityId}@${binding.version}` } });
 
     try {
-      const result = await this.downstreamCall({ name, arguments: args, toolRunId, credentialScope });
+      const result = await this.downstreamCall({ name, arguments: args, toolRunId, credentialScope, binding });
       if (!result || typeof result !== "object" || result.toolRunId !== toolRunId || result.capability !== name || result.status !== "completed") throw new Error("Legacy capability adapter returned an invalid envelope");
       const completedAt = new Date().toISOString();
       const resultObject = await this.store.putObject({ bytes: canonicalJson({ schemaVersion: "qwatch-tool-result-v1", envelope: result }), mediaType: "application/json", createdAt: completedAt, createdByRunId: agentRun.agent_run_id, provenance: { kind: "tool-run-result", toolRunId } });
@@ -155,5 +155,16 @@ export function createLegacyCapabilityAdapter({ baseUrl, token, fetchImpl = fetc
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error ?? `Legacy capability adapter returned ${response.status}`);
     return body;
+  };
+}
+
+export function createFabricCapabilityAdapter({ baseUrl, token, fetchImpl = fetch }) {
+  if (!baseUrl || !token) throw new Error("Fabric Gateway URL and token are required");
+  return async ({ name, arguments: args, toolRunId, credentialScope }) => {
+    const startedAt = Date.now();
+    const response = await fetchImpl(baseUrl, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ name, arguments: args, toolRunId, credentialScope }), signal: AbortSignal.timeout(name === "fabric_image_build" ? 15 * 60_000 : 2 * 60_000) });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error ?? `Fabric Gateway returned ${response.status}`);
+    return { toolRunId, capability: name, status: "completed", startedAt, completedAt: Date.now(), result: body.result };
   };
 }
