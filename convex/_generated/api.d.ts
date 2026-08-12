@@ -8,8 +8,12 @@
  * @module
  */
 
+import type * as conversations from "../conversations.js";
 import type * as daoRuns from "../daoRuns.js";
+import type * as dashboards from "../dashboards.js";
+import type * as knowledgeGraph from "../knowledgeGraph.js";
 import type * as messages from "../messages.js";
+import type * as rpcProviders from "../rpcProviders.js";
 
 import type {
   ApiFromModules,
@@ -18,8 +22,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  conversations: typeof conversations;
   daoRuns: typeof daoRuns;
+  dashboards: typeof dashboards;
+  knowledgeGraph: typeof knowledgeGraph;
   messages: typeof messages;
+  rpcProviders: typeof rpcProviders;
 }>;
 
 /**

@@ -5,7 +5,8 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
 
 import { createCapabilityService } from "./capabilities.mjs";
-import { PHASES, readArtifact } from "./lib.mjs";
+import { PHASES, readArtifact, writeArtifact } from "./lib.mjs";
+import { createRpcProviderRegistry } from "./rpc-providers.mjs";
 import * as phaseHandlers from "./phases.mjs";
 
 const requiredEnvironment = [
@@ -22,9 +23,51 @@ for (const name of requiredEnvironment) if (!process.env[name]) throw new Error(
 const port = Number(process.env.PORT ?? 4700);
 const pollMs = Number(process.env.POLL_MS ?? 2_000);
 const leaseMs = 60_000;
-const workerId = process.env.WORKER_ID ?? `${hostname()}-${process.pid}`;
+const maxConcurrentRuns = Math.max(1, Math.min(8, Number(process.env.MAX_CONCURRENT_RUNS ?? 4)));
+// A container owns its leases across node --watch/process restarts. Active run IDs
+// prevent the same live process from reclaiming work it is already executing.
+const workerId = process.env.WORKER_ID ?? hostname();
 const convex = new ConvexHttpClient(process.env.CONVEX_URL);
-let activeRunId = null;
+const activeRunIds = new Set();
+const persistedRpcProviders = await convex.query(api.rpcProviders.listForRegistry, { token: process.env.DAO_SERVICE_TOKEN });
+const rpcProviders = createRpcProviderRegistry({
+  configuredUrls: JSON.parse(process.env.RPC_URLS_JSON ?? "{}"),
+  persistedProviders: persistedRpcProviders,
+});
+
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+function graphWriteBatches(items, { maxItems, maxBytes = 180_000 }) {
+  const batches = [];
+  let batch = [];
+  let bytes = 2;
+  for (const item of items) {
+    const itemBytes = Buffer.byteLength(JSON.stringify(item)) + 1;
+    if (batch.length > 0 && (batch.length >= maxItems || bytes + itemBytes > maxBytes)) {
+      batches.push(batch);
+      batch = [];
+      bytes = 2;
+    }
+    batch.push(item);
+    bytes += itemBytes;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+async function graphMutationWithBackoff(operation) {
+  let lastError;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (!/TooManyWrites|write rate/i.test(error.message ?? "") || attempt === 4) throw error;
+      await wait(250 * (2 ** attempt));
+    }
+  }
+  throw lastError;
+}
 
 const context = {
   workerId,
@@ -35,7 +78,19 @@ const context = {
   repoRunnerUrl: process.env.REPO_RUNNER_URL,
   runnerToken: process.env.RUNNER_TOKEN,
   daoApi: api.daoRuns,
-  rpcUrls: JSON.parse(process.env.RPC_URLS_JSON ?? "{}"),
+  graphApi: api.knowledgeGraph,
+  rpcApi: api.rpcProviders,
+  rpcProviders,
+  rpcDiscoveryEnabled: process.env.RPC_DISCOVERY_ENABLED !== "false",
+  async updateSourcePins(runId, sources) {
+    await convex.mutation(api.daoRuns.updateSourcePins, {
+      token: this.daoServiceToken,
+      runId,
+      workerId: this.workerId,
+      sources,
+      now: Date.now(),
+    });
+  },
   async updateRun(runId, values) {
     await convex.mutation(api.daoRuns.updateRun, {
       token: this.daoServiceToken,
@@ -47,6 +102,113 @@ const context = {
   },
   async getPreviousManifest(runId) {
     return await convex.query(api.daoRuns.previousManifest, { runId });
+  },
+  async persistKnowledgeGraph(run, graph, artifact, { stage = "enriched", parentSnapshotId } = {}) {
+    const now = Date.now();
+    const snapshotId = await convex.mutation(api.knowledgeGraph.begin, {
+      token: this.daoServiceToken,
+      runId: run._id,
+      workerId: this.workerId,
+      schemaVersion: graph.schemaVersion,
+      stage,
+      sourceRevisionHash: graph.sourceRevisionHash,
+      parentSnapshotId,
+      now,
+    });
+    try {
+      for (const nodes of graphWriteBatches(graph.nodes, { maxItems: 40 })) {
+        await graphMutationWithBackoff(() => convex.mutation(api.knowledgeGraph.appendNodes, {
+          token: this.daoServiceToken,
+          runId: run._id,
+          workerId: this.workerId,
+          snapshotId,
+          nodes: JSON.parse(JSON.stringify(nodes)),
+          now: Date.now(),
+        }));
+        await wait(100);
+      }
+      for (const edges of graphWriteBatches(graph.edges, { maxItems: 50 })) {
+        await graphMutationWithBackoff(() => convex.mutation(api.knowledgeGraph.appendEdges, {
+          token: this.daoServiceToken,
+          runId: run._id,
+          workerId: this.workerId,
+          snapshotId,
+          edges: JSON.parse(JSON.stringify(edges)),
+          now: Date.now(),
+        }));
+        await wait(100);
+      }
+      for (const uncertainties of graphWriteBatches(graph.uncertainties ?? [], { maxItems: 25, maxBytes: 100_000 })) {
+        await graphMutationWithBackoff(() => convex.mutation(api.knowledgeGraph.appendUncertainties, {
+          token: this.daoServiceToken,
+          runId: run._id,
+          workerId: this.workerId,
+          snapshotId,
+          uncertainties: JSON.parse(JSON.stringify(uncertainties)),
+          now: Date.now(),
+        }));
+        await wait(100);
+      }
+      await graphMutationWithBackoff(() => convex.mutation(api.knowledgeGraph.complete, {
+        token: this.daoServiceToken,
+        runId: run._id,
+        workerId: this.workerId,
+        snapshotId,
+        summary: graph.summary,
+        contentHash: artifact.contentHash,
+        artifactPath: artifact.relativePath,
+        nodeCount: graph.nodes.length,
+        edgeCount: graph.edges.length,
+        uncertaintyCount: graph.uncertainties?.length ?? 0,
+        now: Date.now(),
+      }));
+      return snapshotId;
+    } catch (error) {
+      await convex.mutation(api.knowledgeGraph.failSnapshot, {
+        token: this.daoServiceToken,
+        runId: run._id,
+        workerId: this.workerId,
+        snapshotId,
+        error: error.message ?? "Graph snapshot publication failed",
+        now: Date.now(),
+      }).catch(() => {});
+      throw error;
+    }
+  },
+  async startGraphJob(run, job, cacheHit) {
+    return await convex.mutation(api.knowledgeGraph.startJob, {
+      token: this.daoServiceToken,
+      runId: run._id,
+      workerId: this.workerId,
+      jobKey: job.key,
+      inputHash: job.inputHash,
+      sourceRevisionHash: job.payload.sourceRevisionHash,
+      scope: job.payload.scope,
+      cacheHit,
+      now: Date.now(),
+    });
+  },
+  async completeGraphJob(run, job, artifact, cacheHit) {
+    await convex.mutation(api.knowledgeGraph.completeJob, {
+      token: this.daoServiceToken,
+      runId: run._id,
+      workerId: this.workerId,
+      jobKey: job.key,
+      outputContentHash: artifact.contentHash,
+      outputArtifactPath: artifact.relativePath,
+      cacheHit,
+      now: Date.now(),
+    });
+  },
+  async failGraphJob(run, job, error) {
+    await convex.mutation(api.knowledgeGraph.failJob, {
+      token: this.daoServiceToken,
+      runId: run._id,
+      workerId: this.workerId,
+      jobKey: job.key,
+      error: error.message ?? "Graph enrichment job failed",
+      now: Date.now(),
+    });
   },
 };
 
@@ -150,8 +312,41 @@ async function executePhase(run, phase, index) {
   return result;
 }
 
+async function seedReverificationCheckpoints(run) {
+  if (!run.reuseParentEvidence || !run.parentRunId) return;
+  const parent = await convex.query(api.daoRuns.get, { runId: run.parentRunId });
+  if (!parent) return;
+  const checkpoints = [
+    { phase: "intake", filename: "repo-profile.json", progress: Math.round(((PHASES.indexOf("intake") + 1) / PHASES.length) * 100) },
+    { phase: "extraction", filename: "address-candidates.json", progress: Math.round(((PHASES.indexOf("extraction") + 1) / PHASES.length) * 100) },
+  ];
+  for (const checkpoint of checkpoints) {
+    const current = await convex.query(api.daoRuns.get, { runId: run._id });
+    const phase = current?.phases.find((entry) => entry.name === checkpoint.phase);
+    if (phase?.status === "completed") continue;
+    const value = await readArtifact(parent.run._id, checkpoint.phase, checkpoint.filename);
+    const artifact = await writeArtifact(run._id, checkpoint.phase, checkpoint.filename, value);
+    const artifactId = await saveArtifact(run._id, checkpoint.phase, checkpoint.phase, artifact);
+    await setPhase(run._id, checkpoint.phase, "completed", checkpoint.progress, {
+      outputArtifactId: artifactId,
+      inputHash: artifact.contentHash,
+      warnings: value.warnings ?? [],
+    });
+    await addEvent(run._id, checkpoint.phase, "success", `Reused pinned ${checkpoint.phase} evidence from parent run`, { parentRunId: parent.run._id, artifactId });
+  }
+  await context.updateRun(run._id, {
+    commitSha: parent.run.commitSha,
+    chainIds: parent.run.chainIds,
+    executionPlan: parent.run.executionPlan,
+    warnings: [...new Set([...(run.warnings ?? []), "Reused immutable intake and extraction checkpoints from the parent run"])],
+  });
+  run.commitSha = parent.run.commitSha;
+  run.chainIds = parent.run.chainIds;
+  run.executionPlan = parent.run.executionPlan;
+}
+
 async function processRun(run) {
-  activeRunId = run._id;
+  activeRunIds.add(run._id);
   let currentPhase = run.currentPhase ?? null;
   const heartbeat = setInterval(() => {
     convex
@@ -166,7 +361,9 @@ async function processRun(run) {
   }, leaseMs / 3);
 
   try {
+    await seedReverificationCheckpoints(run);
     const details = await convex.query(api.daoRuns.get, { runId: run._id });
+    run.sources = details.sources ?? [];
     for (let index = 0; index < PHASES.length; index += 1) {
       const phase = PHASES[index];
       currentPhase = phase;
@@ -180,6 +377,7 @@ async function processRun(run) {
             matching: "bytecode-matches.json",
             facts: "fact-tables.json",
             interpretation: "annotations.json",
+            graph: "knowledge-graph.json",
             assembly: "manifest.json",
           }[phase];
           await readArtifact(run._id, phase, filename);
@@ -219,20 +417,24 @@ async function processRun(run) {
     });
   } finally {
     clearInterval(heartbeat);
-    activeRunId = null;
+    activeRunIds.delete(run._id);
   }
 }
 
 async function workLoop() {
   while (true) {
     try {
-      const run = await convex.mutation(api.daoRuns.claimNext, {
-        token: context.daoServiceToken,
-        workerId,
-        now: Date.now(),
-        leaseMs,
-      });
-      if (run) await processRun(run);
+      while (activeRunIds.size < maxConcurrentRuns) {
+        const run = await convex.mutation(api.daoRuns.claimNext, {
+          token: context.daoServiceToken,
+          workerId,
+          now: Date.now(),
+          leaseMs,
+          activeRunIds: [...activeRunIds],
+        });
+        if (!run) break;
+        void processRun(run).catch((error) => console.error("Uncaught run processor failure", error));
+      }
     } catch (error) {
       console.error("DAO worker loop failed", error);
     }
@@ -244,7 +446,7 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host ?? "localhost"}`);
   try {
     if (request.method === "GET" && url.pathname === "/health") {
-      sendJson(response, 200, { ok: true, workerId, activeRunId });
+      sendJson(response, 200, { ok: true, workerId, activeRunIds: [...activeRunIds], maxConcurrentRuns });
       return;
     }
     if (request.method === "GET" && url.pathname === "/internal/capabilities") {
@@ -256,7 +458,24 @@ const server = createServer(async (request, response) => {
       requireCapabilityClient(request);
       const body = await readJson(request);
       if (typeof body.name !== "string") throw new Error("Capability name is required");
-      sendJson(response, 200, await capabilities.executeForAgent(body.name, body.arguments ?? {}));
+      const rpcRegistration = body.name === "rpc_provider_register" || body.name === "rpc_provider_register_public";
+      const startedAt = Date.now();
+      if (rpcRegistration) {
+        console.info("RPC provider registration started", {
+          capability: body.name,
+          runId: body.arguments?.runId,
+          expectedChainId: body.arguments?.expectedChainId,
+        });
+      }
+      const result = await capabilities.executeForAgent(body.name, body.arguments ?? {});
+      if (rpcRegistration) {
+        console.info("RPC provider registration completed", {
+          capability: body.name,
+          runId: body.arguments?.runId,
+          durationMs: Date.now() - startedAt,
+        });
+      }
+      sendJson(response, 200, result);
       return;
     }
     sendJson(response, 404, { error: "Not found" });

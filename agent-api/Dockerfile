@@ -11,6 +11,7 @@ RUN npm ci
 
 COPY agent-api/src ./src
 COPY convex/_generated ./convex/_generated
+COPY dashboard /dashboard
 
 RUN mkdir -p /workspace /codex-home /dao-workspaces /dao-analysis
 

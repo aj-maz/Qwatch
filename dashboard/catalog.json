@@ -1,0 +1,227 @@
+{
+  "catalogVersion": "qwatch-dashboard-catalog-v1",
+  "schemaVersion": "qwatch-dashboard-v1",
+  "components": [
+    {
+      "id": "attention.queue",
+      "version": 1,
+      "title": "Attention queue",
+      "description": "Prioritized evidence-backed decisions. Each hydrated item explains what Qwatch observed, why it matters, the exact administrator decision needed, a recommended next step, and supporting evidence.",
+      "defaultZone": "primary",
+      "defaultEmphasis": "high",
+      "compatibleDatasets": ["attention.list"]
+    },
+    {
+      "id": "changes.timeline",
+      "version": 1,
+      "title": "Material changes",
+      "description": "Contract, implementation, and authority changes since the previous compatible run.",
+      "defaultZone": "primary",
+      "defaultEmphasis": "high",
+      "compatibleDatasets": ["changes.material"]
+    },
+    {
+      "id": "authority.exposure",
+      "version": 1,
+      "title": "Authority exposure",
+      "description": "Roles and holders with emphasis on authority outside discovered governance.",
+      "defaultZone": "supporting",
+      "defaultEmphasis": "quiet",
+      "compatibleDatasets": ["authority.exposure"]
+    },
+    {
+      "id": "verification.coverage",
+      "version": 1,
+      "title": "Verification coverage",
+      "description": "Deployment resolution and source-match coverage for the selected run.",
+      "defaultZone": "supporting",
+      "defaultEmphasis": "quiet",
+      "compatibleDatasets": ["verification.coverage"]
+    },
+    {
+      "id": "input.request.queue",
+      "version": 1,
+      "title": "Admin input needed",
+      "description": "Questions whose answers would materially improve Qwatch's understanding.",
+      "defaultZone": "full",
+      "defaultEmphasis": "high",
+      "compatibleDatasets": ["admin_input.open_requests"]
+    }
+  ],
+  "datasets": [
+    {
+      "id": "attention.list",
+      "version": 1,
+      "description": "Decision briefs derived from manifest changes, authority exposure, verification gaps, monitoring gaps, and warnings. Items distinguish evidence gaps from confirmed security findings and include plain-language decision context.",
+      "params": ["limit", "priorities", "includeResolved"]
+    },
+    {
+      "id": "changes.material",
+      "version": 1,
+      "description": "Material changes from the run's previous_manifest_diff.",
+      "params": ["limit"]
+    },
+    {
+      "id": "authority.exposure",
+      "version": 1,
+      "description": "Roles, holders, and orphaned authority from the manifest governance surface.",
+      "params": ["limit", "orphanedOnly"]
+    },
+    {
+      "id": "verification.coverage",
+      "version": 1,
+      "description": "Resolved and source-matched contract counts with individual gaps.",
+      "params": []
+    },
+    {
+      "id": "admin_input.open_requests",
+      "version": 1,
+      "description": "Open agent-created input requests for this dashboard and run.",
+      "params": ["priorities", "limit"]
+    }
+  ],
+  "feedbackCapabilities": [
+    {
+      "id": "attention.acknowledge",
+      "version": 1,
+      "title": "Acknowledge",
+      "description": "Record that an administrator has seen an attention item.",
+      "targetKinds": ["attention_item", "material_change"],
+      "effect": "interaction_state",
+      "requiredPermission": "attention:manage",
+      "allowedPersistence": ["dao"],
+      "confirmation": "none",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "note": { "type": "string", "title": "Optional note", "maxLength": 1000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "attention.mark_expected",
+      "version": 1,
+      "title": "Expected activity",
+      "description": "Assert that a reported change or condition is expected for a bounded reason and period.",
+      "targetKinds": ["attention_item", "material_change"],
+      "effect": "admin_assertion",
+      "requiredPermission": "attention:manage",
+      "allowedPersistence": ["dashboard", "dao"],
+      "confirmation": "preview",
+      "inputSchema": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": { "type": "string", "title": "Why is this expected?", "minLength": 3, "maxLength": 2000 },
+          "approvalRef": { "type": "string", "title": "Proposal or approval reference", "maxLength": 500 },
+          "validUntil": { "type": "string", "title": "Expected until", "format": "date-time" },
+          "evidenceRef": { "type": "string", "title": "Supporting evidence", "maxLength": 1000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "attention.change_priority",
+      "version": 1,
+      "title": "Change priority",
+      "description": "Reprioritize an item and record why the default policy was insufficient.",
+      "targetKinds": ["attention_item", "material_change"],
+      "effect": "policy_proposal",
+      "requiredPermission": "policy:propose",
+      "allowedPersistence": ["dashboard", "dao"],
+      "confirmation": "preview",
+      "inputSchema": {
+        "type": "object",
+        "required": ["priority", "reason"],
+        "properties": {
+          "priority": { "type": "string", "title": "Priority", "enum": ["critical", "high", "medium", "low"] },
+          "reason": { "type": "string", "title": "Why should its priority change?", "minLength": 3, "maxLength": 2000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "attention.resolve",
+      "version": 1,
+      "title": "Mark resolved",
+      "description": "Close an attention item while preserving the resolution and supporting evidence.",
+      "targetKinds": ["attention_item", "material_change"],
+      "effect": "playbook_outcome",
+      "requiredPermission": "attention:manage",
+      "allowedPersistence": ["dao"],
+      "confirmation": "preview",
+      "inputSchema": {
+        "type": "object",
+        "required": ["resolution"],
+        "properties": {
+          "resolution": { "type": "string", "title": "How was this resolved?", "minLength": 3, "maxLength": 3000 },
+          "evidenceRef": { "type": "string", "title": "Resolution evidence", "maxLength": 1000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "entity.identify_wallet",
+      "version": 1,
+      "title": "Identify wallet",
+      "description": "Add an administrator assertion about the operational identity of a wallet.",
+      "targetKinds": ["wallet", "authority_holder"],
+      "effect": "admin_assertion",
+      "requiredPermission": "entities:curate",
+      "allowedPersistence": ["dao"],
+      "confirmation": "approval",
+      "inputSchema": {
+        "type": "object",
+        "required": ["displayName", "operationalRole"],
+        "properties": {
+          "displayName": { "type": "string", "title": "Wallet or group name", "minLength": 2, "maxLength": 200 },
+          "operationalRole": { "type": "string", "title": "Operational role", "minLength": 2, "maxLength": 500 },
+          "evidenceRef": { "type": "string", "title": "Identity evidence", "maxLength": 1000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "change.classify",
+      "version": 1,
+      "title": "Classify change",
+      "description": "Classify a material change as expected or unexpected with an explanation.",
+      "targetKinds": ["material_change"],
+      "effect": "admin_assertion",
+      "requiredPermission": "attention:manage",
+      "allowedPersistence": ["dao"],
+      "confirmation": "preview",
+      "inputSchema": {
+        "type": "object",
+        "required": ["classification", "reason"],
+        "properties": {
+          "classification": { "type": "string", "title": "Classification", "enum": ["expected", "unexpected"] },
+          "reason": { "type": "string", "title": "Reason", "minLength": 3, "maxLength": 2000 },
+          "approvalRef": { "type": "string", "title": "Proposal or approval reference", "maxLength": 500 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "dashboard.block_preference",
+      "version": 1,
+      "title": "Rate this section",
+      "description": "Record whether a dashboard section is useful for this administrator.",
+      "targetKinds": ["dashboard_block"],
+      "effect": "personal_preference",
+      "requiredPermission": "dashboard:personalize",
+      "allowedPersistence": ["dashboard", "dao"],
+      "confirmation": "none",
+      "inputSchema": {
+        "type": "object",
+        "required": ["rating"],
+        "properties": {
+          "rating": { "type": "string", "title": "Rating", "enum": ["useful", "not_useful"] },
+          "note": { "type": "string", "title": "Optional note", "maxLength": 1000 }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

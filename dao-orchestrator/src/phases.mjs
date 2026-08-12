@@ -1,4 +1,5 @@
-import { asAddress, bytecodeMatches, diffManifests, extractPush4Selectors, postJson, readArtifact, sha256, validateManifest, writeArtifact } from "./lib.mjs";
+import { asAddress, bytecodeMatches, diffManifests, extractPush4Selectors, postJson, readArtifact, readGraphJobCache, sha256, validateManifest, writeArtifact, writeGraphJobCache } from "./lib.mjs";
+import { buildSeedGraph, createGraphEnrichmentJobs, mergeGraphEnrichmentPatches } from "./knowledge-graph.mjs";
 
 const IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 const ADMIN_SLOT = "0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103";
@@ -20,15 +21,45 @@ function agentHeaders(context) {
 async function agentTask(context, run, phase, instructions, evidence) {
   const result = await postJson(
     `${context.agentApiUrl}/internal/agent/tasks`,
-    { runId: run._id, phase, instructions, evidence, threadId: run.agentThreadId ?? null },
+    { runId: run._id, phase, instructions, evidence, threadId: null },
     agentHeaders(context),
     30 * 60_000,
   );
-  if (result.threadId && result.threadId !== run.agentThreadId) {
-    await context.updateRun(run._id, { agentThreadId: result.threadId });
-    run.agentThreadId = result.threadId;
-  }
   return result.value;
+}
+
+function factTablesForAgent(factTables) {
+  const value = {
+    contracts: (factTables.contracts ?? []).map((contract) => ({
+      id: `${contract.chainId ?? "unknown"}:${contract.address.toLowerCase()}`,
+      chainId: contract.chainId,
+      address: contract.address,
+      contractName: contract.contractName,
+      artifactId: contract.artifactId,
+      proxy: contract.proxy,
+      match: contract.match,
+    })),
+    functions: (factTables.functions ?? []).slice(0, 2_000).map((fn) => ({
+      id: fn.id,
+      artifactId: fn.artifactId,
+      signature: fn.signature,
+      selector: fn.selector,
+      stateMutability: fn.stateMutability,
+      gating: fn.gating,
+      privilegedCandidate: fn.privilegedCandidate,
+    })),
+    roles: (factTables.roles ?? []).slice(0, 1_000),
+    owners: (factTables.owners ?? []).slice(0, 500),
+    semanticEvidence: (factTables.semanticEvidence ?? []).slice(0, 250),
+    warnings: (factTables.warnings ?? []).slice(0, 100),
+  };
+  while (Buffer.byteLength(JSON.stringify(value)) > 800_000 && value.semanticEvidence.length > 0) {
+    value.semanticEvidence.length = Math.floor(value.semanticEvidence.length / 2);
+  }
+  while (Buffer.byteLength(JSON.stringify(value)) > 800_000 && value.functions.length > 200) {
+    value.functions.length = Math.max(200, Math.floor(value.functions.length * 0.75));
+  }
+  return value;
 }
 
 export async function intake(context, run) {
@@ -50,8 +81,21 @@ export async function intake(context, run) {
     : [];
   const value = { ...runner.profile, interpretation };
   const artifact = await writeArtifact(run._id, "intake", "repo-profile.json", value);
+  const repositoryPins = (runner.profile.repositories ?? []).map((repository) => ({
+    workspaceKey: repository.workspaceKey,
+    commitSha: repository.repo.commit,
+  }));
+  if (repositoryPins.length) await context.updateSourcePins(run._id, repositoryPins);
   await context.updateRun(run._id, { commitSha: runner.profile.repo.commit, chainIds, warnings });
   run.commitSha = runner.profile.repo.commit;
+  run.sources = (runner.profile.repositories ?? []).map((repository) => ({
+    evidenceSourceId: repository.evidenceSourceId,
+    role: repository.role,
+    workspaceKey: repository.workspaceKey,
+    repoUrl: repository.repo.url,
+    commitSha: repository.repo.commit,
+    isPrimary: repository.isPrimary,
+  }));
   run.chainIds = chainIds;
   run.warnings = warnings;
   return { value, artifact, warnings };
@@ -63,7 +107,7 @@ function validAgentCandidate(candidate, allowedPaths) {
     ADDRESS_PATTERN.test(candidate.address) &&
     (candidate.chainId === null || Number.isInteger(candidate.chainId)) &&
     typeof candidate.sourceHint === "string" &&
-    allowedPaths.has(candidate.sourceHint.split(":")[0]) &&
+    [...allowedPaths].some((sourcePath) => candidate.sourceHint === sourcePath || candidate.sourceHint.startsWith(`${sourcePath}:`)) &&
     Number(candidate.confidence) >= 0 &&
     Number(candidate.confidence) <= 1 &&
     typeof candidate.basis === "string"
@@ -133,7 +177,7 @@ export function harnessExecutionPlan(agentAssessment, candidates) {
         : "The planning response did not include a valid evidence basis.",
     },
     evidence: { candidateCount, chainQualifiedCount },
-    decisions: { resolution, matching, facts, interpretation, assembly: "run" },
+    decisions: { resolution, matching, facts, interpretation, graph: "run", assembly: "run" },
     agentRationale: typeof proposed.rationale === "string" ? proposed.rationale : null,
     harnessAdjustments: adjustments,
   };
@@ -149,6 +193,7 @@ export async function extraction(context, run) {
     { deterministicCandidates: runner.result.candidates, sources: runner.fuzzySources },
   );
   const allowedPaths = new Set(runner.fuzzySources.map((source) => source.path));
+  const sourceByPath = new Map(runner.fuzzySources.map((source) => [source.path, source.repository]));
   const agentCandidates = Array.isArray(interpretation.candidates)
     ? interpretation.candidates.filter((candidate) => validAgentCandidate(candidate, allowedPaths)).map((candidate) => ({
         address: candidate.address,
@@ -158,6 +203,10 @@ export async function extraction(context, run) {
         confidence: Number(candidate.confidence),
         extraction: "agent_fuzzy",
         basis: candidate.basis,
+        evidenceSourceId: sourceByPath.get(candidate.sourceHint)?.evidenceSourceId,
+        workspaceKey: sourceByPath.get(candidate.sourceHint)?.workspaceKey,
+        repoUrl: sourceByPath.get(candidate.sourceHint)?.repoUrl,
+        repositoryRole: sourceByPath.get(candidate.sourceHint)?.role,
       }))
     : [];
   const merged = new Map();
@@ -170,28 +219,62 @@ export async function extraction(context, run) {
     ? interpretation.warnings.filter((warning) => typeof warning === "string").slice(0, 100)
     : [];
   const candidates = [...merged.values()];
+  const candidateChainIds = candidates.map((candidate) => candidate.chainId).filter(Number.isInteger);
+  const chainIds = [...new Set([...(run.chainIds ?? []), ...candidateChainIds])];
   const executionPlan = harnessExecutionPlan(interpretation, candidates);
-  await context.updateRun(run._id, { executionPlan });
+  await context.updateRun(run._id, { executionPlan, chainIds });
   run.executionPlan = executionPlan;
+  run.chainIds = chainIds;
+  const missingRpcChainIds = chainIds.filter((chainId) => !context.rpcProviders?.get(chainId, { daoId: run.daoId }));
+  if (context.rpcDiscoveryEnabled && executionPlan.decisions.resolution === "run" && missingRpcChainIds.length) {
+    try {
+      await agentTask(
+        context,
+        run,
+        "rpc_discovery",
+        "Find usable public read-only RPC endpoints for the supplied missing chain IDs. For each chain, call rpc_provider_status first. If still missing, search current official chain documentation, then call rpc_provider_register_public with the endpoint, exact expected chain ID, and direct official documentation URL. Submit at most three candidates per chain and stop after one validates. Never use user secret references in web searches. Return {chains:[{chainId,status,providerId?,documentationUrl?}],warnings:[string]}; do not include endpoint URLs in the response.",
+        { missingChainIds: missingRpcChainIds },
+      );
+    } catch (error) {
+      warnings.push(`Public RPC discovery was unavailable for chains ${missingRpcChainIds.join(", ")}: ${error.message}`);
+    }
+  }
   const value = { schemaVersion: "address-candidates-v1", candidates, executionPlan, warnings };
   const artifact = await writeArtifact(run._id, "extraction", "address-candidates.json", value);
   return { value, artifact, warnings };
 }
 
-async function rpc(url, method, params) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  const body = await response.json();
-  if (!response.ok || body.error) throw new Error(body.error?.message ?? `RPC ${method} failed`);
-  return body.result;
+function rpcTarget(context, chainId, daoId) {
+  const options = { daoId };
+  if (context.rpcProviders?.get(chainId, options)) return { registry: context.rpcProviders, chainId: Number(chainId), options };
+  return null;
+}
+
+async function rpc(target, method, params) {
+  if (target?.registry) return (await target.registry.call(target.chainId, method, params, target.options)).result;
+  throw new Error("No RPC provider is available");
+}
+
+async function mapWithConcurrency(values, concurrency, mapper) {
+  const results = new Array(values.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < values.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await mapper(values[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, values.length) }, () => worker()));
+  return results;
 }
 
 async function chainSnapshot(rpcUrl) {
-  const blockHex = await rpc(rpcUrl, "eth_blockNumber", []);
+  const [reportedChainId, blockHex] = await Promise.all([
+    rpc(rpcUrl, "eth_chainId", []),
+    rpc(rpcUrl, "eth_blockNumber", []),
+  ]);
+  if (Number.parseInt(reportedChainId, 16) !== rpcUrl.chainId) throw new Error("chain_id_mismatch");
   const block = await rpc(rpcUrl, "eth_getBlockByNumber", [blockHex, false]);
   return { blockHex, blockNumber: Number.parseInt(blockHex, 16), blockHash: block?.hash ?? null };
 }
@@ -281,36 +364,63 @@ export async function resolution(context, run) {
   const snapshots = new Map();
   const observedAtBlocks = [];
   const warnings = [];
-  const contracts = [];
-  for (const candidate of input.candidates) {
-    if (!Number.isInteger(candidate.chainId)) {
-      contracts.push({ ...candidate, status: "chain_unknown", deployedBytecode: null, proxy: null });
-      continue;
-    }
-    const rpcUrl = context.rpcUrls[String(candidate.chainId)];
-    if (!rpcUrl) {
-      contracts.push({ ...candidate, status: "rpc_unconfigured", deployedBytecode: null, proxy: null });
-      warnings.push(`No RPC URL is configured for chain ${candidate.chainId}`);
-      continue;
-    }
+  const chainIds = [...new Set(input.candidates.map((candidate) => candidate.chainId).filter(Number.isInteger))];
+  await Promise.all(chainIds.map(async (chainId) => {
+    const target = rpcTarget(context, chainId, run.daoId);
+    if (!target) return;
     try {
-      if (!snapshots.has(candidate.chainId)) {
-        const snapshot = await chainSnapshot(rpcUrl);
-        snapshots.set(candidate.chainId, snapshot);
-        observedAtBlocks.push({ chainId: candidate.chainId, blockNumber: snapshot.blockNumber, blockHash: snapshot.blockHash ?? undefined });
-      }
-      contracts.push(await resolveOne(candidate, rpcUrl, snapshots.get(candidate.chainId)));
+      const snapshot = await chainSnapshot(target);
+      snapshots.set(chainId, snapshot);
+      const provider = context.rpcProviders?.get(chainId, { daoId: run.daoId });
+      observedAtBlocks.push({
+        chainId,
+        blockNumber: snapshot.blockNumber,
+        blockHash: snapshot.blockHash ?? undefined,
+        rpcProviderId: provider?.id,
+        rpcProviderKind: provider?.kind,
+        rpcEndpointHost: provider?.endpointHost,
+      });
     } catch (error) {
-      contracts.push({ ...candidate, status: "rpc_error", error: error.message, deployedBytecode: null, proxy: null });
-      warnings.push(`Could not resolve ${candidate.address} on chain ${candidate.chainId}: ${error.message}`);
+      warnings.push(`Could not snapshot chain ${chainId}: ${error.message}`);
     }
-  }
+  }));
+  observedAtBlocks.sort((left, right) => left.chainId - right.chainId);
+  const resolutionResults = await mapWithConcurrency(input.candidates, 12, async (candidate) => {
+    if (!Number.isInteger(candidate.chainId)) {
+      return { contract: { ...candidate, status: "chain_unknown", deployedBytecode: null, proxy: null } };
+    }
+    const rpcUrl = rpcTarget(context, candidate.chainId, run.daoId);
+    if (!rpcUrl) {
+      return {
+        contract: { ...candidate, status: "rpc_unconfigured", deployedBytecode: null, proxy: null },
+        warning: `No RPC URL is configured for chain ${candidate.chainId}`,
+      };
+    }
+    const snapshot = snapshots.get(candidate.chainId);
+    if (!snapshot) return {
+      contract: { ...candidate, status: "rpc_error", error: "Chain snapshot was unavailable", deployedBytecode: null, proxy: null },
+      warning: `Could not resolve ${candidate.address} on chain ${candidate.chainId}: chain snapshot was unavailable`,
+    };
+    try {
+      return { contract: await resolveOne(candidate, rpcUrl, snapshot) };
+    } catch (error) {
+      return {
+        contract: { ...candidate, status: "rpc_error", error: error.message, deployedBytecode: null, proxy: null },
+        warning: `Could not resolve ${candidate.address} on chain ${candidate.chainId}: ${error.message}`,
+      };
+    }
+  });
+  const contracts = resolutionResults.map((result) => result.contract);
+  warnings.push(...resolutionResults.map((result) => result.warning).filter(Boolean));
   const discovered = new Map();
   for (const contract of contracts.filter((item) => item.status === "resolved" && Number.isInteger(item.chainId))) {
-    const rpcUrl = context.rpcUrls[String(contract.chainId)];
+    const rpcUrl = rpcTarget(context, contract.chainId, run.daoId);
     const snapshot = snapshots.get(contract.chainId);
     if (!rpcUrl || !snapshot) continue;
-    const directTimelock = /timelock/i.test(contract.contractName ?? "") ? contract.address : await callAddress(rpcUrl, contract.address, TIMELOCK_SELECTOR, snapshot.blockHex);
+    const namedTimelock = /timelock/i.test(contract.contractName ?? "");
+    const exposesTimelock = extractPush4Selectors(contract.deployedBytecode ?? "").includes(TIMELOCK_SELECTOR);
+    if (!namedTimelock && !exposesTimelock) continue;
+    const directTimelock = namedTimelock ? contract.address : await callAddress(rpcUrl, contract.address, TIMELOCK_SELECTOR, snapshot.blockHex);
     if (!directTimelock) continue;
     const timelockKey = `${contract.chainId}:${directTimelock.toLowerCase()}`;
     discovered.set(timelockKey, { chainId: contract.chainId, address: directTimelock, discoveredFrom: contract.address, relation: "timelock" });
@@ -330,7 +440,7 @@ export async function resolution(context, run) {
     const key = `${candidate.chainId}:${candidate.address.toLowerCase()}`;
     if (existing.has(key)) continue;
     try {
-      contracts.push(await resolveOne({ ...candidate, contractName: null, confidence: 1, extraction: "chain_crawl", basis: candidate.relation }, context.rpcUrls[String(candidate.chainId)], snapshots.get(candidate.chainId)));
+      contracts.push(await resolveOne({ ...candidate, contractName: null, confidence: 1, extraction: "chain_crawl", basis: candidate.relation }, rpcTarget(context, candidate.chainId, run.daoId), snapshots.get(candidate.chainId)));
       existing.add(key);
     } catch (error) {
       warnings.push(`Could not resolve timelock-reachable ${candidate.address}: ${error.message}`);
@@ -344,9 +454,21 @@ export async function resolution(context, run) {
   return { value, artifact, warnings };
 }
 
+function bestArtifactMatch(bytecode, artifacts) {
+  let best = null;
+  for (const artifact of artifacts) {
+    const comparison = bytecodeMatches(bytecode, artifact);
+    if (comparison.match === "full_match" || (comparison.match === "partial_match" && best?.comparison.match !== "full_match")) {
+      best = { artifact, comparison };
+    }
+  }
+  return best;
+}
+
 export async function matching(context, run) {
   const resolutionValue = await readArtifact(run._id, "resolution", "onchain-resolution.json");
   const extractionValue = await readArtifact(run._id, "extraction", "address-candidates.json");
+  const intakeValue = await readArtifact(run._id, "intake", "repo-profile.json");
   const plannedSkip = extractionValue.executionPlan?.decisions?.matching === "skip";
   const codeBearingContracts = resolutionValue.contracts.filter((contract) => {
     const bytecode = contract.proxy?.implementationBytecode || contract.deployedBytecode;
@@ -362,67 +484,117 @@ export async function matching(context, run) {
     return { value, artifact, warnings, skipped: true, skipReason: reason };
   }
   const compile = await context.callCapability("build_compile", { runId: run._id });
-  const matches = [];
-  for (const contract of resolutionValue.contracts) {
+  const defaultCompiler = Object.keys(compile.result.compiler ?? {}).length ? compile.result.compiler : (intakeValue.compiler ?? {});
+  const matches = await mapWithConcurrency(resolutionValue.contracts, 6, async (contract) => {
     const bytecode = contract.proxy?.implementationBytecode || contract.deployedBytecode;
     if (!bytecode || bytecode === "0x") {
-      matches.push({ ...contract, verification: { rung: "bytecode_only", match: "no_source", selectors: [] } });
-      continue;
+      return { ...contract, verification: { rung: "bytecode_only", match: "no_source", selectors: [] } };
     }
-    let best = null;
-    for (const artifact of compile.result.artifacts) {
-      const comparison = bytecodeMatches(bytecode, artifact);
-      if (comparison.match === "full_match" || (comparison.match === "partial_match" && best?.comparison.match !== "full_match")) {
-        best = { artifact, comparison };
-      }
-    }
+    const best = bestArtifactMatch(bytecode, compile.result.artifacts);
     if (best) {
-      matches.push({
+      return {
         ...contract,
         contractName: contract.contractName ?? best.artifact.contractName,
         artifactId: best.artifact.id,
         verification: {
           rung: "repo_compile",
           match: best.comparison.match,
-          compiler: compile.result.compiler,
+          compiler: defaultCompiler,
           metadataStripped: best.comparison.metadataStripped ?? false,
           immutablesRecovered: best.comparison.immutableValues,
           librariesRecovered: best.comparison.libraryValues,
         },
-      });
-      continue;
+      };
     }
     let sourcify = null;
     if (Number.isInteger(contract.chainId)) {
       try {
         const lookupAddress = contract.proxy?.implementation ?? contract.address;
         const response = await fetch(`https://sourcify.dev/server/v2/contract/${contract.chainId}/${lookupAddress}?fields=all`, {
-          headers: { Accept: "application/json" },
-          signal: AbortSignal.timeout(15_000),
+          headers: { Accept: "application/json", "User-Agent": "Qwatch-DAO-Security/0.1" },
+          signal: AbortSignal.timeout(10_000),
         });
         if (response.ok) {
           const value = await response.json();
+          const compilerSettings = value.compilation?.compilerSettings ?? {};
           sourcify = {
             address: lookupAddress,
-            match: value.match ?? value.matchType ?? value.runtimeMatch ?? "verified",
-            compiler: value.compiler ?? value.compilation?.compiler ?? null,
+            match: value.runtimeMatch ?? value.match ?? value.matchType ?? "verified",
+            compiler: {
+              name: value.compilation?.compiler ?? value.compiler ?? null,
+              version: value.compilation?.compilerVersion ?? null,
+              evmVersion: compilerSettings.evmVersion ?? null,
+              optimizerEnabled: compilerSettings.optimizer?.enabled ?? null,
+              optimizerRuns: compilerSettings.optimizer?.runs ?? null,
+            },
             contractName: value.contractName ?? value.compilation?.name ?? null,
+            verifiedAt: value.verifiedAt ?? null,
           };
         }
       } catch {
         // Sourcify is a best-effort second verification rung.
       }
     }
-    matches.push({
+    return {
       ...contract,
       contractName: contract.contractName ?? sourcify?.contractName ?? null,
       verification: sourcify
-        ? { rung: "explorer_verified", match: "partial_match", provider: "sourcify", evidence: sourcify }
+        ? { rung: "explorer_verified", match: ["exact_match", "full_match"].includes(sourcify.match) ? "full_match" : "partial_match", provider: "sourcify", evidence: sourcify }
         : { rung: "bytecode_only", match: compile.result.artifacts.length ? "mismatch" : "no_source", selectors: extractPush4Selectors(bytecode) },
-    });
-  }
+    };
+  });
   const warnings = [...(compile.result.warnings ?? [])];
-  const value = { schemaVersion: "bytecode-matches-v1", compiler: compile.result.compiler, artifacts: compile.result.artifacts, contracts: matches, warnings };
+  const settingGroups = new Map();
+  for (const contract of matches) {
+    const compiler = contract.verification?.evidence?.compiler;
+    if (contract.verification?.rung !== "explorer_verified" || !compiler?.evmVersion) continue;
+    const settings = { evmVersion: compiler.evmVersion, optimizerRuns: Number.isInteger(compiler.optimizerRuns) ? compiler.optimizerRuns : undefined };
+    const key = JSON.stringify(settings);
+    const group = settingGroups.get(key) ?? { settings, count: 0 };
+    group.count += 1;
+    settingGroups.set(key, group);
+  }
+  const compilerVariants = [];
+  const artifactMap = new Map(compile.result.artifacts.map((artifact) => [artifact.id, artifact]));
+  for (const group of [...settingGroups.values()].sort((left, right) => right.count - left.count).slice(0, 3)) {
+    try {
+      const variant = await context.callCapability("build_compile", { runId: run._id, ...group.settings });
+      const variantCompiler = { ...defaultCompiler, ...variant.result.compiler };
+      compilerVariants.push({ ...variantCompiler, contractCount: group.count });
+      for (const artifact of variant.result.artifacts) artifactMap.set(artifact.id, artifact);
+      for (let index = 0; index < matches.length; index += 1) {
+        const contract = matches[index];
+        if (contract.verification?.rung !== "explorer_verified") continue;
+        const bytecode = contract.proxy?.implementationBytecode || contract.deployedBytecode;
+        if (!bytecode || bytecode === "0x") continue;
+        const best = bestArtifactMatch(bytecode, variant.result.artifacts);
+        if (!best) continue;
+        matches[index] = {
+          ...contract,
+          contractName: contract.contractName ?? best.artifact.contractName,
+          artifactId: best.artifact.id,
+          verification: {
+            rung: "repo_compile",
+            match: best.comparison.match,
+            compiler: variantCompiler,
+            settingsBasis: "sourcify_verified_deployment_metadata",
+            metadataStripped: best.comparison.metadataStripped ?? false,
+            immutablesRecovered: best.comparison.immutableValues,
+            librariesRecovered: best.comparison.libraryValues,
+          },
+        };
+      }
+    } catch (error) {
+      warnings.push(`Deployment-derived compile variant failed (${JSON.stringify(group.settings)}): ${error.message}`);
+    }
+  }
+  const value = {
+    schemaVersion: "bytecode-matches-v1",
+    compiler: { repositoryDefault: defaultCompiler, deploymentDerivedVariants: compilerVariants },
+    artifacts: [...artifactMap.values()],
+    contracts: matches,
+    warnings,
+  };
   const artifact = await writeArtifact(run._id, "matching", "bytecode-matches.json", value);
   return { value, artifact, warnings };
 }
@@ -438,7 +610,7 @@ function mergeSourceRoles(roles) {
   return merged;
 }
 
-async function replayPermissions(context, matchingValue, sourceRoles) {
+export async function replayPermissions(context, matchingValue, sourceRoles, daoId) {
   const roles = mergeSourceRoles(sourceRoles);
   const owners = [];
   const warnings = [];
@@ -448,7 +620,7 @@ async function replayPermissions(context, matchingValue, sourceRoles) {
   }));
 
   for (const contract of matchingValue.contracts.filter((item) => item.status === "resolved" && Number.isInteger(item.chainId))) {
-    const rpcUrl = context.rpcUrls[String(contract.chainId)];
+    const rpcUrl = rpcTarget(context, contract.chainId, daoId);
     const snapshot = snapshots.get(contract.chainId);
     if (!rpcUrl || !snapshot) continue;
     const blockHex = `0x${snapshot.blockNumber.toString(16)}`;
@@ -524,7 +696,7 @@ export async function facts(context, run) {
     artifactIds: matchingValue.contracts.map((contract) => contract.artifactId).filter(Boolean),
   });
   matchingValue.observedAtBlocks = resolutionValue.observedAtBlocks;
-  const permissions = await replayPermissions(context, matchingValue, runner.result.roles);
+  const permissions = await replayPermissions(context, matchingValue, runner.result.roles, run.daoId);
   const bytecodeFunctions = matchingValue.contracts.flatMap((contract) => (contract.verification?.selectors ?? []).map((selector) => ({
     id: `${contract.chainId ?? "unknown"}:${contract.address.toLowerCase()}:${selector}`,
     artifactId: null,
@@ -585,7 +757,7 @@ export async function interpretation(context, run) {
     run,
     "interpretation",
     "Annotate only supplied IDs using the deterministic tables and bounded verified-source/NatSpec/test excerpts in semanticEvidence. Return {contracts:[{id,criticality:{tier,confidence,basis}}],functions:[{id,blastRadius,confidence,basis}],roles:[{id,description,confidence,basis}],governanceSummary:{description,confidence,basis},monitoringRecommendations:[{factIds,eventOrSelector,reason,confidence,basis}],warnings:[string]}. Never add an address, role, function, or ID. Cite exact evidence paths/lines in each basis when available.",
-    factTables,
+    factTablesForAgent(factTables),
   );
   const contractIds = new Set(factTables.contracts.map((contract) => `${contract.chainId ?? "unknown"}:${contract.address.toLowerCase()}`));
   const functionIds = new Set(factTables.functions.map((fn) => fn.id));
@@ -603,6 +775,89 @@ export async function interpretation(context, run) {
   };
   const artifact = await writeArtifact(run._id, "interpretation", "annotations.json", validAnnotations);
   return { value: validAnnotations, artifact, warnings: validAnnotations.warnings };
+}
+
+export async function graph(context, run) {
+  const profile = await readArtifact(run._id, "intake", "repo-profile.json");
+  const compile = await context.callCapability("build_compile", { runId: run._id });
+  const artifactIds = (compile.result?.artifacts ?? []).map((artifact) => artifact.id).filter(Boolean).slice(0, 2_000);
+  const repositoryFacts = await context.callCapability("repository_facts", { runId: run._id, artifactIds });
+  const seed = buildSeedGraph({
+    run,
+    compile: compile.result ?? {},
+    facts: repositoryFacts.result ?? {},
+    repositories: run.sources?.length ? run.sources : profile.repositories ?? [],
+    repositoryProfiles: profile.repositories ?? [],
+  });
+  const deterministicArtifact = await writeArtifact(run._id, "graph", "knowledge-graph-deterministic.json", seed);
+  const deterministicSnapshotId = await context.persistKnowledgeGraph(run, seed, deterministicArtifact, { stage: "deterministic" });
+  const repositories = run.sources?.length ? run.sources : profile.repositories ?? [];
+  const jobs = createGraphEnrichmentJobs(seed, repositories);
+
+  const jobResults = await mapWithConcurrency(jobs, 2, async (job) => {
+    let cacheHit = false;
+    try {
+      let output = await readGraphJobCache(job.inputHash);
+      cacheHit = Boolean(output);
+      await context.startGraphJob(run, job, cacheHit);
+      if (!output) {
+        output = await agentTask(
+          context,
+          run,
+          "graph",
+          "Enrich only the supplied repository-revision graph partition. This is an independent, content-addressed job; no conversation history is available or required. Use repository_search and repository_read for the scoped workspace and exact pinned evidence. For protocol_integration scope, compare the pinned repositories and connect SDKs, subgraphs, documentation, governance, applications, and contracts. Return {summary,nodes:[{key,kind,label,summary,confidence,evidence:[{kind,ref,basis,path?,lines?,toolRunId?,contentHash?}],properties?}],edges:[{fromKey,toKey,relation,label?,confidence,evidence:[{kind,ref,basis,path?,lines?,toolRunId?,contentHash?}],properties?}],uncertainties:[{key,kind,summary,confidence,evidence:[{kind,ref,basis,path?,lines?,toolRunId?,contentHash?}],relatedNodeKeys:[string],recommendedAction?}],warnings:[string]}. Return graph patches only; never restate the deterministic partition. Every endpoint must be a supplied seed key or a new node in this patch. Record unresolved identities, contradictions, and missing evidence as uncertainties instead of guessing.",
+          job.payload,
+        );
+        await writeGraphJobCache(job.inputHash, output);
+      }
+      const artifact = await writeArtifact(run._id, "graph", `jobs/${job.inputHash}.json`, {
+        jobKey: job.key,
+        inputHash: job.inputHash,
+        sourceRevisionHash: job.payload.sourceRevisionHash,
+        scope: job.payload.scope,
+        cacheHit,
+        output,
+      });
+      await context.completeGraphJob(run, job, artifact, cacheHit);
+      return { job, output, cacheHit };
+    } catch (error) {
+      await context.failGraphJob(run, job, error).catch(() => {});
+      return {
+        job,
+        error,
+        uncertainty: {
+          key: `enrichment_job_failed:${job.inputHash.slice(0, 24)}`,
+          kind: "enrichment_job_failed",
+          summary: `Semantic enrichment did not complete for ${job.payload.scope.kind} ${job.payload.scope.workspaceKey ?? "integration"}.`,
+          confidence: 1,
+          evidence: [{ kind: "pipeline", ref: job.key, basis: String(error.message ?? error).slice(0, 1_500) }],
+          relatedNodeKeys: job.payload.seed.nodes.filter((node) => ["protocol", "repository"].includes(node.kind)).map((node) => node.key).slice(0, 10),
+          recommendedAction: "Retry this content-addressed enrichment job; the deterministic graph remains valid and published.",
+        },
+      };
+    }
+  });
+
+  const patches = jobResults.filter((result) => result.output).map((result) => result.output);
+  const operationalUncertainties = jobResults.filter((result) => result.uncertainty).map((result) => result.uncertainty);
+  const value = mergeGraphEnrichmentPatches(seed, patches, operationalUncertainties);
+  value.enrichment = {
+    ...value.enrichment,
+    attemptedJobs: jobs.length,
+    completedJobs: patches.length,
+    cacheHits: jobResults.filter((result) => result.cacheHit).length,
+    failedJobs: operationalUncertainties.length,
+  };
+  const artifact = await writeArtifact(run._id, "graph", "knowledge-graph.json", value);
+  try {
+    await context.persistKnowledgeGraph(run, value, artifact, { stage: "enriched", parentSnapshotId: deterministicSnapshotId });
+    return { value, artifact, warnings: value.warnings };
+  } catch (error) {
+    const warning = `Semantic graph snapshot publication failed; deterministic snapshot remains active: ${error.message ?? error}`;
+    const fallback = { ...seed, warnings: [...new Set([...(seed.warnings ?? []), warning])] };
+    const fallbackArtifact = await writeArtifact(run._id, "graph", "knowledge-graph.json", fallback);
+    return { value: fallback, artifact: fallbackArtifact, warnings: fallback.warnings };
+  }
 }
 
 function reportFor(manifest) {
@@ -630,23 +885,24 @@ function reportFor(manifest) {
   const monitoringHandoff = manifest.monitoring_plan.watch_events.length
     ? `The manifest contains ${manifest.monitoring_plan.watch_events.length} address watch entries and ${manifest.monitoring_plan.high_value_selectors.length} high-value selectors. It can seed an indexer and trigger a refresh when upgrades, role changes, or ownership transfers occur.`
     : "No monitoring targets were emitted because the validated scope contains no deployed contracts.";
-  return `# DAO Bootstrap Report\n\n## Scope decision\n\n- Repository classification: **${manifest.run.execution_plan?.repositoryAssessment?.kind ?? "unknown"}**\n- Confidence: ${manifest.run.execution_plan?.repositoryAssessment?.confidence ?? 0}\n- Basis: ${manifest.run.execution_plan?.repositoryAssessment?.basis ?? "No classification basis was supplied."}\n\n${manifest.run.execution_plan?.agentRationale ?? "No additional planner rationale was supplied."}\n\n### Validated route\n\n${route}\n\n### Recommended next input\n\n${nextInput}\n\n## Summary\n\n- Repository: ${manifest.run.repo.url}\n- Commit: \`${manifest.run.repo.commit ?? "unresolved"}\`\n- Address claims in scope: ${manifest.contracts.length}\n- Contracts with code resolved: ${resolved}\n- Contracts matched to repository artifacts: ${matched}\n- Proxies detected: ${proxies}\n- Privileged functions inventoried: ${manifest.privileged_functions.length}\n- Current authority roles/owners: ${manifest.roles.length}\n\n## Verified contract inventory\n\n| Contract | Address | Shape | Verification |\n| --- | --- | --- | --- |\n${contracts}\n\n## Governance interpretation\n\n${manifest.governance_surface.summary?.description ?? "The available evidence was insufficient for a governance summary."}\n\n## Powers outside discovered governance\n\n${powers}\n\n## Changes since the previous run\n\n${changes}\n\n## Monitoring handoff\n\n${monitoringHandoff}\n\n## Warnings and uncertainty\n\n${warnings}\n\n## Trust statement\n\nThis is automated, evidence-linked security intelligence. It is not a substitute for a professional smart-contract audit.\n`;
+  return `# DAO Bootstrap Report\n\n## Scope decision\n\n- Repository classification: **${manifest.run.execution_plan?.repositoryAssessment?.kind ?? "unknown"}**\n- Confidence: ${manifest.run.execution_plan?.repositoryAssessment?.confidence ?? 0}\n- Basis: ${manifest.run.execution_plan?.repositoryAssessment?.basis ?? "No classification basis was supplied."}\n\n${manifest.run.execution_plan?.agentRationale ?? "No additional planner rationale was supplied."}\n\n### Validated route\n\n${route}\n\n### Recommended next input\n\n${nextInput}\n\n## Summary\n\n- Repository: ${manifest.run.repo.url}\n- Commit: \`${manifest.run.repo.commit ?? "unresolved"}\`\n- Address claims in scope: ${manifest.contracts.length}\n- Contracts with code resolved: ${resolved}\n- Contracts matched to repository artifacts: ${matched}\n- Proxies detected: ${proxies}\n- Privileged functions inventoried: ${manifest.privileged_functions.length}\n- Current authority roles/owners: ${manifest.roles.length}\n- Knowledge graph: ${manifest.knowledge_graph?.node_count ?? 0} nodes / ${manifest.knowledge_graph?.edge_count ?? 0} edges\n\n## Protocol knowledge graph\n\n${manifest.knowledge_graph?.summary ?? "No knowledge graph summary was produced."}\n\n## Verified contract inventory\n\n| Contract | Address | Shape | Verification |\n| --- | --- | --- | --- |\n${contracts}\n\n## Governance interpretation\n\n${manifest.governance_surface.summary?.description ?? "The available evidence was insufficient for a governance summary."}\n\n## Powers outside discovered governance\n\n${powers}\n\n## Changes since the previous run\n\n${changes}\n\n## Monitoring handoff\n\n${monitoringHandoff}\n\n## Warnings and uncertainty\n\n${warnings}\n\n## Trust statement\n\nThis is automated, evidence-linked security intelligence. It is not a substitute for a professional smart-contract audit.\n`;
 }
 
 export async function assembly(context, run) {
-  const [profile, extractionValue, resolutionValue, matchingValue, factTables, annotations, previousManifest] = await Promise.all([
+  const [profile, extractionValue, resolutionValue, matchingValue, factTables, annotations, knowledgeGraph, previousManifest] = await Promise.all([
     readArtifact(run._id, "intake", "repo-profile.json"),
     readArtifact(run._id, "extraction", "address-candidates.json"),
     readArtifact(run._id, "resolution", "onchain-resolution.json"),
     readArtifact(run._id, "matching", "bytecode-matches.json"),
     readArtifact(run._id, "facts", "fact-tables.json"),
     readArtifact(run._id, "interpretation", "annotations.json"),
+    readArtifact(run._id, "graph", "knowledge-graph.json"),
     context.getPreviousManifest(run._id),
   ]);
   const contractAnnotations = new Map(annotations.contracts.map((item) => [item.id, item]));
   const functionAnnotations = new Map(annotations.functions.map((item) => [item.id, item]));
   const roleAnnotations = new Map(annotations.roles.map((item) => [item.id, item]));
-  const warnings = [...new Set([...run.warnings, ...(factTables.warnings ?? []), ...(annotations.warnings ?? [])])];
+  const warnings = [...new Set([...run.warnings, ...(factTables.warnings ?? []), ...(annotations.warnings ?? []), ...(knowledgeGraph.warnings ?? [])])];
   const privilegedFunctions = factTables.functions.filter((fn) => fn.privilegedCandidate || fn.gating?.kind !== "unknown");
   const functionIds = new Set(privilegedFunctions.map((fn) => fn.id));
   const contractIds = new Set(factTables.contracts.map((contract) => `${contract.chainId ?? "unknown"}:${contract.address.toLowerCase()}`));
@@ -659,12 +915,22 @@ export async function assembly(context, run) {
     .map((holder) => ({ role: role.id, holder: holder.address, note: "Externally owned account holds authority outside a discovered timelock" })));
   const phaseOutputs = { resolution: resolutionValue, matching: matchingValue, facts: factTables, interpretation: annotations };
   const skippedPhases = Object.entries(phaseOutputs).filter(([, value]) => value.skipped).map(([phase]) => phase);
-  const completedPhases = ["intake", "extraction", ...Object.keys(phaseOutputs).filter((phase) => !skippedPhases.includes(phase)), "assembly"];
+  const completedPhases = ["intake", "extraction", ...Object.keys(phaseOutputs).filter((phase) => !skippedPhases.includes(phase)), "graph", "assembly"];
   const manifest = {
     manifest_version: "1.3.0",
     run: {
       id: run._id,
       repo: { url: run.repoUrl, commit: run.commitSha },
+      repositories: (run.sources ?? profile.repositories ?? []).map((repository) => ({
+        evidence_source_id: repository.evidenceSourceId ?? null,
+        workspace_key: repository.workspaceKey,
+        role: repository.role,
+        url: repository.repoUrl ?? repository.repo?.url,
+        commit: repository.commitSha ?? repository.repo?.commit,
+        primary: repository.isPrimary ?? false,
+      })),
+      parent_run_id: run.parentRunId ?? null,
+      revision: run.revision ?? 1,
       chain_ids: run.chainIds,
       observed_at_blocks: run.observedAtBlocks ?? [],
       completed_phases: completedPhases,
@@ -707,6 +973,16 @@ export async function assembly(context, run) {
       high_value_selectors: [...new Set(privilegedFunctions.map((fn) => fn.selector).filter(Boolean))],
       refresh_triggers: ["Upgraded", "RoleGranted", "RoleRevoked", "OwnershipTransferred"],
       recommendations: annotations.monitoringRecommendations.filter((recommendation) => recommendation.factIds.every((id) => knownFactIds.has(id))),
+    },
+    knowledge_graph: {
+      schema_version: knowledgeGraph.schemaVersion,
+      source_revision_hash: knowledgeGraph.sourceRevisionHash,
+      summary: knowledgeGraph.summary,
+      node_count: knowledgeGraph.nodes.length,
+      edge_count: knowledgeGraph.edges.length,
+      uncertainty_count: knowledgeGraph.uncertainties?.length ?? 0,
+      enrichment: knowledgeGraph.enrichment ?? null,
+      artifact_ref: `artifacts/graph/knowledge-graph.json`,
     },
   };
   validateManifest(manifest);

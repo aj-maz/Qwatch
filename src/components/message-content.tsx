@@ -18,6 +18,7 @@ type Caveat = {
 
 type StructuredAnswer = {
   answer: string;
+  answerIsMarkdown: boolean;
   highlights: Highlight[];
   caveats: Caveat[];
 };
@@ -41,7 +42,8 @@ function parseStructuredAnswer(body: string): StructuredAnswer | null {
 
   try {
     const value = JSON.parse(candidate) as Record<string, unknown>;
-    const answer = text(value.answer ?? value.summary);
+    const answerMarkdown = text(value.answerMarkdown);
+    const answer = answerMarkdown || text(value.answer ?? value.summary);
     const rawHighlights = Array.isArray(value.highlights) ? value.highlights : Array.isArray(value.findings) ? value.findings : [];
     const rawCaveats = Array.isArray(value.importantCaveats)
       ? value.importantCaveats
@@ -76,9 +78,13 @@ function parseStructuredAnswer(body: string): StructuredAnswer | null {
         evidence: text(item.evidenceBasis ?? item.evidence ?? item.source) || undefined,
       }];
     });
+    const uncertainty = text(value.uncertainty);
+    if (uncertainty && !caveats.some((caveat) => caveat.statement === uncertainty)) {
+      caveats.push({ statement: uncertainty });
+    }
 
     if (!answer && highlights.length === 0 && caveats.length === 0) return null;
-    return { answer, highlights, caveats };
+    return { answer, answerIsMarkdown: Boolean(answerMarkdown), highlights, caveats };
   } catch {
     return null;
   }
@@ -99,7 +105,14 @@ function Evidence({ children }: { children: string }) {
 function StructuredResponse({ value }: { value: StructuredAnswer }) {
   return (
     <div className="space-y-6">
-      {value.answer ? <p className="text-[15px] leading-7 text-foreground">{value.answer}</p> : null}
+      <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <ShieldCheck className="size-3.5 text-primary" /> Evidence-backed response
+      </div>
+      {value.answer ? (
+        value.answerIsMarkdown
+          ? <MarkdownResponse body={value.answer} />
+          : <p className="text-[15px] leading-7 text-foreground">{value.answer}</p>
+      ) : null}
 
       {value.highlights.length ? (
         <section>

@@ -6,6 +6,7 @@ declare const process: { env: Record<string, string | undefined> };
 
 const PHASES = [
   "intake",
+  "graph",
   "extraction",
   "resolution",
   "matching",
@@ -21,6 +22,7 @@ const phaseName = v.union(
   v.literal("matching"),
   v.literal("facts"),
   v.literal("interpretation"),
+  v.literal("graph"),
   v.literal("assembly"),
 );
 
@@ -31,6 +33,96 @@ const phaseStatus = v.union(
   v.literal("skipped"),
   v.literal("failed"),
 );
+
+const repositoryRole = v.union(
+  v.literal("contract_source"),
+  v.literal("deployment_registry"),
+  v.literal("subgraph"),
+  v.literal("sdk"),
+  v.literal("documentation"),
+  v.literal("governance"),
+  v.literal("application"),
+  v.literal("unknown"),
+);
+
+type RepositoryRole = "contract_source" | "deployment_registry" | "subgraph" | "sdk" | "documentation" | "governance" | "application" | "unknown";
+
+const repositoryInput = v.object({
+  repoUrl: v.string(),
+  role: repositoryRole,
+  label: v.optional(v.string()),
+});
+
+function normalizedGithubUrl(value: string) {
+  const url = new URL(value);
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (url.protocol !== "https:" || url.hostname !== "github.com" || parts.length !== 2) {
+    throw new Error("Only public GitHub repository URLs are accepted");
+  }
+  return `https://github.com/${parts[0].toLowerCase()}/${parts[1].replace(/\.git$/i, "").toLowerCase()}`;
+}
+
+function workspaceKey(repoUrl: string) {
+  const parts = new URL(repoUrl).pathname.split("/").filter(Boolean);
+  return parts.map((part) => part.replace(/\.git$/i, "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-")).join("--");
+}
+
+async function insertRun(ctx: any, args: {
+  dao: any;
+  sources: Array<{ evidenceSourceId: any; role: RepositoryRole; repoUrl: string; commitSha?: string; isPrimary: boolean }>;
+  now: number;
+  parentRunId?: any;
+  revision: number;
+  revisionReason?: string;
+  reuseParentEvidence?: boolean;
+}) {
+  const primary = args.sources.find((source) => source.isPrimary) ?? args.sources[0];
+  if (!primary) throw new Error("An investigation requires at least one repository source");
+  const runId = await ctx.db.insert("daoRuns", {
+    daoId: args.dao._id,
+    repoUrl: primary.repoUrl,
+    parentRunId: args.parentRunId,
+    revision: args.revision,
+    revisionReason: args.revisionReason,
+    reuseParentEvidence: args.reuseParentEvidence,
+    chainIds: [],
+    status: "queued",
+    completedPhases: [],
+    progress: 0,
+    warnings: [],
+    attempt: 0,
+    nextEventSequence: 1,
+    createdAt: args.now,
+    updatedAt: args.now,
+  });
+  for (const source of args.sources) {
+    await ctx.db.insert("runEvidenceSources", {
+      daoId: args.dao._id,
+      runId,
+      evidenceSourceId: source.evidenceSourceId,
+      role: source.role,
+      repoUrl: source.repoUrl,
+      commitSha: source.commitSha,
+      workspaceKey: workspaceKey(source.repoUrl),
+      isPrimary: source.isPrimary,
+      createdAt: args.now,
+      updatedAt: args.now,
+    });
+  }
+  for (const name of PHASES) {
+    await ctx.db.insert("runPhases", { runId, name, status: "pending", attempt: 0, warnings: [], updatedAt: args.now });
+  }
+  await ctx.db.insert("runEvents", {
+    runId,
+    sequence: 0,
+    kind: "info",
+    message: args.parentRunId ? "Successor analysis queued with updated evidence" : "Analysis run queued",
+    payload: { repositories: args.sources.map((source) => ({ repoUrl: source.repoUrl, role: source.role })) },
+    createdAt: args.now,
+  });
+  await ctx.db.patch(args.dao._id, { latestRunId: runId, updatedAt: args.now });
+  return runId;
+}
 
 const eventKind = v.union(
   v.literal("info"),
@@ -76,6 +168,223 @@ async function appendEvent(
   await ctx.db.patch(run._id, { nextEventSequence: sequence + 1, updatedAt: args.now });
 }
 
+async function upsertRepositorySources(
+  ctx: any,
+  daoId: any,
+  repositories: Array<{ repoUrl: string; role: RepositoryRole; label?: string }>,
+  now: number,
+  createdBy: "user" | "agent" | "system" = "user",
+  discoveredFrom?: string,
+) {
+  if (repositories.length > 50) throw new Error("A DAO can attach at most 50 repositories at a time");
+  const sources = [];
+  for (const repository of repositories) {
+    const repoUrl = normalizedGithubUrl(repository.repoUrl.trim());
+    const existing = await ctx.db
+      .query("evidenceSources")
+      .withIndex("by_dao_and_url", (q: any) => q.eq("daoId", daoId).eq("normalizedUrl", repoUrl))
+      .unique();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        repoUrl,
+        role: repository.role,
+        label: repository.label?.trim().slice(0, 100) || existing.label,
+        enabled: true,
+        discoveredFrom: discoveredFrom ?? existing.discoveredFrom,
+        updatedAt: now,
+      });
+      sources.push(await ctx.db.get(existing._id));
+    } else {
+      const evidenceSourceId = await ctx.db.insert("evidenceSources", {
+        daoId,
+        kind: "repository",
+        role: repository.role,
+        repoUrl,
+        normalizedUrl: repoUrl,
+        label: repository.label?.trim().slice(0, 100) || undefined,
+        enabled: true,
+        discoveredFrom,
+        createdBy,
+        createdAt: now,
+        updatedAt: now,
+      });
+      sources.push(await ctx.db.get(evidenceSourceId));
+    }
+  }
+  return sources.filter(Boolean);
+}
+
+async function sourcesForDaoRun(ctx: any, daoId: any, selectedSourceIds?: any[]) {
+  const selected = selectedSourceIds?.length ? new Set(selectedSourceIds.map(String)) : null;
+  const allSources = await ctx.db.query("evidenceSources").withIndex("by_dao", (q: any) => q.eq("daoId", daoId)).collect();
+  const enabledSources = allSources.filter((source: any) => source.enabled && (!selected || selected.has(String(source._id))));
+  if (selected && enabledSources.length !== selected.size) throw new Error("One or more selected repositories do not belong to this DAO or are disabled");
+  if (!enabledSources.length) throw new Error("Attach at least one repository before starting an analysis");
+  const primary = enabledSources.find((source: any) => source.role === "contract_source") ?? enabledSources[0];
+  return enabledSources.map((source: any) => ({
+    evidenceSourceId: source._id,
+    role: source.role as RepositoryRole,
+    repoUrl: source.repoUrl,
+    isPrimary: source._id === primary._id,
+  }));
+}
+
+async function createRunForDao(ctx: any, dao: any, now: number, selectedSourceIds?: any[], reason?: string) {
+  const sources = await sourcesForDaoRun(ctx, dao._id, selectedSourceIds);
+  const priorRuns = await ctx.db.query("daoRuns").withIndex("by_dao", (q: any) => q.eq("daoId", dao._id)).collect();
+  const parent = dao.latestRunId ? await ctx.db.get(dao.latestRunId) : null;
+  const revision = priorRuns.reduce((highest: number, run: any) => Math.max(highest, run.revision ?? 0), 0) + 1;
+  const runId = await insertRun(ctx, {
+    dao,
+    sources,
+    now,
+    parentRunId: parent?._id,
+    revision,
+    revisionReason: reason ?? (parent ? "Analyze current DAO repository set" : "Initial DAO analysis"),
+  });
+  return { daoId: dao._id, runId, revision, sourceCount: sources.length };
+}
+
+async function activeGraphForDao(ctx: any, dao: any) {
+  if (dao.activeGraphSnapshotId) {
+    const active = await ctx.db.get(dao.activeGraphSnapshotId);
+    if (active?.status === "completed") return active;
+  }
+  const snapshots = await ctx.db.query("graphSnapshots").withIndex("by_dao", (q: any) => q.eq("daoId", dao._id)).order("desc").collect();
+  return snapshots.find((snapshot: any) => snapshot.status === "completed") ?? null;
+}
+
+export const createDao = mutation({
+  args: { token: v.string(), name: v.string(), now: v.number() },
+  handler: async (ctx, { token, name, now }) => {
+    requireServiceToken(token);
+    const cleanName = name.trim();
+    if (cleanName.length < 2 || cleanName.length > 100) throw new Error("DAO name must be between 2 and 100 characters");
+    const daoId = await ctx.db.insert("daos", { name: cleanName, createdAt: now, updatedAt: now });
+    return { daoId };
+  },
+});
+
+export const bootstrapOrganization = mutation({
+  args: {
+    token: v.string(),
+    name: v.string(),
+    organizationUrl: v.string(),
+    organizationLogin: v.string(),
+    repositories: v.array(repositoryInput),
+    discoverySummary: v.any(),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const organizationLogin = args.organizationLogin.trim().toLowerCase();
+    const suppliedName = args.name.trim();
+    const name = (suppliedName.length >= 2 ? suppliedName : organizationLogin).slice(0, 100);
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/.test(organizationLogin)) throw new Error("GitHub organization login is invalid");
+    if (!args.repositories.length) throw new Error("The organization has no repositories selected for analysis");
+    let dao = await ctx.db.query("daos").withIndex("by_organization_login", (q: any) => q.eq("organizationLogin", organizationLogin)).unique();
+    if (!dao) {
+      const daoId = await ctx.db.insert("daos", {
+        name,
+        organizationUrl: args.organizationUrl,
+        organizationLogin,
+        discoverySummary: args.discoverySummary,
+        createdAt: args.now,
+        updatedAt: args.now,
+      });
+      dao = await ctx.db.get(daoId);
+    } else {
+      await ctx.db.patch(dao._id, {
+        name,
+        organizationUrl: args.organizationUrl,
+        discoverySummary: args.discoverySummary,
+        updatedAt: args.now,
+      });
+      dao = await ctx.db.get(dao._id);
+    }
+    if (!dao) throw new Error("DAO workspace could not be created");
+    const discoveryKey = `organization:${organizationLogin}`;
+    const selectedUrls = new Set(args.repositories.map((repository) => normalizedGithubUrl(repository.repoUrl)));
+    const priorSources = await ctx.db.query("evidenceSources").withIndex("by_dao", (q: any) => q.eq("daoId", dao._id)).collect();
+    for (const source of priorSources) {
+      if (source.discoveredFrom === discoveryKey && !selectedUrls.has(source.normalizedUrl)) {
+        await ctx.db.patch(source._id, { enabled: false, updatedAt: args.now });
+      }
+    }
+    await upsertRepositorySources(ctx, dao._id, args.repositories, args.now, "system", discoveryKey);
+    const result = await createRunForDao(ctx, dao, args.now, undefined, `Discovered repositories from ${args.organizationUrl}`);
+    return { ...result, discoverySummary: args.discoverySummary };
+  },
+});
+
+export const listDaos = query({
+  args: {},
+  handler: async (ctx) => {
+    const daos = await ctx.db.query("daos").order("desc").take(100);
+    return await Promise.all(daos.map(async (dao) => {
+      const [sources, latestRun, activeGraphSnapshot] = await Promise.all([
+        ctx.db.query("evidenceSources").withIndex("by_dao", (q: any) => q.eq("daoId", dao._id)).collect(),
+        dao.latestRunId ? ctx.db.get(dao.latestRunId) : null,
+        activeGraphForDao(ctx, dao),
+      ]);
+      return { ...dao, sourceCount: sources.filter((source: any) => source.enabled).length, latestRun, activeGraphSnapshot };
+    }));
+  },
+});
+
+export const getDao = query({
+  args: { daoId: v.id("daos") },
+  handler: async (ctx, { daoId }) => {
+    const dao = await ctx.db.get(daoId);
+    if (!dao) return null;
+    const [sources, runs, activeGraphSnapshot] = await Promise.all([
+      ctx.db.query("evidenceSources").withIndex("by_dao", (q: any) => q.eq("daoId", daoId)).collect(),
+      ctx.db.query("daoRuns").withIndex("by_dao", (q: any) => q.eq("daoId", daoId)).collect(),
+      activeGraphForDao(ctx, dao),
+    ]);
+    return {
+      dao,
+      sources: sources.sort((left: any, right: any) => left.repoUrl.localeCompare(right.repoUrl)),
+      runs: runs.sort((left: any, right: any) => (right.revision ?? 0) - (left.revision ?? 0) || right.createdAt - left.createdAt),
+      activeGraphSnapshot,
+    };
+  },
+});
+
+export const addRepositories = mutation({
+  args: { token: v.string(), daoId: v.id("daos"), repositories: v.array(repositoryInput), now: v.number() },
+  handler: async (ctx, { token, daoId, repositories, now }) => {
+    requireServiceToken(token);
+    const dao = await ctx.db.get(daoId);
+    if (!dao) throw new Error("DAO was not found");
+    if (!repositories.length) throw new Error("Provide at least one repository");
+    const sources = await upsertRepositorySources(ctx, daoId, repositories, now);
+    await ctx.db.patch(daoId, { updatedAt: now });
+    return { daoId, sourceIds: sources.map((source: any) => source._id), sourceCount: sources.length };
+  },
+});
+
+export const createForDao = mutation({
+  args: { token: v.string(), daoId: v.id("daos"), sourceIds: v.optional(v.array(v.id("evidenceSources"))), now: v.number() },
+  handler: async (ctx, { token, daoId, sourceIds, now }) => {
+    requireServiceToken(token);
+    const dao = await ctx.db.get(daoId);
+    if (!dao) throw new Error("DAO was not found");
+    return await createRunForDao(ctx, dao, now, sourceIds);
+  },
+});
+
+export const analyzeDao = mutation({
+  args: { token: v.string(), daoId: v.id("daos"), repositories: v.optional(v.array(repositoryInput)), now: v.number() },
+  handler: async (ctx, { token, daoId, repositories, now }) => {
+    requireServiceToken(token);
+    const dao = await ctx.db.get(daoId);
+    if (!dao) throw new Error("DAO was not found");
+    if (repositories?.length) await upsertRepositorySources(ctx, daoId, repositories, now);
+    return await createRunForDao(ctx, dao, now);
+  },
+});
+
 export const create = mutation({
   args: { token: v.string(), repoUrl: v.string(), now: v.number() },
   handler: async (ctx, { token, repoUrl, now }) => {
@@ -93,40 +402,41 @@ export const create = mutation({
           updatedAt: now,
         });
 
-    const runId = await ctx.db.insert("daoRuns", {
-      daoId,
-      repoUrl,
-      chainIds: [],
-      status: "queued",
-      completedPhases: [],
-      progress: 0,
-      warnings: [],
-      attempt: 0,
-      nextEventSequence: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    for (const name of PHASES) {
-      await ctx.db.insert("runPhases", {
-        runId,
-        name,
-        status: "pending",
-        attempt: 0,
-        warnings: [],
+    const dao = await ctx.db.get(daoId);
+    const normalizedUrl = normalizedGithubUrl(repoUrl);
+    let source = await ctx.db.query("evidenceSources").withIndex("by_dao_and_url", (q: any) => q.eq("daoId", daoId).eq("normalizedUrl", normalizedUrl)).unique();
+    if (!source) {
+      const evidenceSourceId = await ctx.db.insert("evidenceSources", {
+        daoId,
+        kind: "repository",
+        role: "contract_source",
+        repoUrl,
+        normalizedUrl,
+        enabled: true,
+        createdBy: "user",
+        createdAt: now,
         updatedAt: now,
       });
+      source = await ctx.db.get(evidenceSourceId);
     }
-
-    await ctx.db.insert("runEvents", {
-      runId,
-      sequence: 0,
-      kind: "info",
-      message: "Analysis run queued",
-      payload: { repoUrl },
-      createdAt: now,
+    if (!source) throw new Error("Primary repository evidence source could not be created");
+    const enabledEvidenceSources = (await ctx.db.query("evidenceSources").withIndex("by_dao", (q: any) => q.eq("daoId", daoId)).collect()).filter((item: any) => item.enabled);
+    const runSources = enabledEvidenceSources.map((item: any) => {
+      const isPrimary = normalizedGithubUrl(item.repoUrl) === normalizedUrl;
+      return {
+        evidenceSourceId: item._id,
+        role: (isPrimary ? "contract_source" : item.role) as RepositoryRole,
+        repoUrl: item.repoUrl,
+        isPrimary,
+      };
     });
-    await ctx.db.patch(daoId, { latestRunId: runId, updatedAt: now });
+    const priorRuns = await ctx.db.query("daoRuns").withIndex("by_dao", (q: any) => q.eq("daoId", daoId)).collect();
+    const runId = await insertRun(ctx, {
+      dao,
+      sources: runSources,
+      now,
+      revision: priorRuns.length + 1,
+    });
     return { daoId, runId };
   },
 });
@@ -149,12 +459,13 @@ export const get = query({
   handler: async (ctx, { runId }) => {
     const run = await ctx.db.get(runId);
     if (!run) return null;
-    const [dao, phases, events, artifacts, manifest] = await Promise.all([
+    const [dao, phases, events, artifacts, manifest, sources] = await Promise.all([
       ctx.db.get(run.daoId),
       ctx.db.query("runPhases").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
       ctx.db.query("runEvents").withIndex("by_run_and_sequence", (q) => q.eq("runId", runId)).collect(),
       ctx.db.query("artifacts").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
       ctx.db.query("manifests").withIndex("by_run", (q) => q.eq("runId", runId)).unique(),
+      ctx.db.query("runEvidenceSources").withIndex("by_run", (q) => q.eq("runId", runId)).collect(),
     ]);
     return {
       run,
@@ -163,7 +474,183 @@ export const get = query({
       events,
       artifacts,
       manifest,
+      sources: sources.length ? sources.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.repoUrl.localeCompare(b.repoUrl)) : [{
+        runId,
+        daoId: run.daoId,
+        role: "contract_source",
+        repoUrl: run.repoUrl,
+        commitSha: run.commitSha,
+        workspaceKey: workspaceKey(run.repoUrl),
+        isPrimary: true,
+        legacy: true,
+      }],
     };
+  },
+});
+
+export const addRepositoryAndCreateSuccessor = mutation({
+  args: {
+    token: v.string(),
+    runId: v.id("daoRuns"),
+    repoUrl: v.string(),
+    role: repositoryRole,
+    discoveredFrom: v.optional(v.string()),
+    createdBy: v.union(v.literal("user"), v.literal("agent"), v.literal("system")),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const parent = await ctx.db.get(args.runId);
+    if (!parent) throw new Error("DAO analysis run was not found");
+    const dao = await ctx.db.get(parent.daoId);
+    if (!dao) throw new Error("DAO was not found");
+    const normalizedUrl = normalizedGithubUrl(args.repoUrl);
+    let evidenceSource = await ctx.db.query("evidenceSources").withIndex("by_dao_and_url", (q: any) => q.eq("daoId", parent.daoId).eq("normalizedUrl", normalizedUrl)).unique();
+    if (!evidenceSource) {
+      const evidenceSourceId = await ctx.db.insert("evidenceSources", {
+        daoId: parent.daoId,
+        kind: "repository",
+        role: args.role,
+        repoUrl: args.repoUrl,
+        normalizedUrl,
+        enabled: true,
+        discoveredFrom: args.discoveredFrom,
+        createdBy: args.createdBy,
+        createdAt: args.now,
+        updatedAt: args.now,
+      });
+      evidenceSource = await ctx.db.get(evidenceSourceId);
+    } else if (!evidenceSource.enabled || evidenceSource.role === "unknown") {
+      await ctx.db.patch(evidenceSource._id, { enabled: true, role: args.role, updatedAt: args.now });
+      evidenceSource = await ctx.db.get(evidenceSource._id);
+    }
+    if (!evidenceSource) throw new Error("Repository evidence source could not be created");
+    const parentRunSources = await ctx.db.query("runEvidenceSources").withIndex("by_run", (q) => q.eq("runId", parent._id)).collect();
+    const primaryRepoUrl = parentRunSources.find((source: any) => source.isPrimary)?.repoUrl ?? parent.repoUrl ?? dao.repoUrl;
+    if (!primaryRepoUrl) throw new Error("The parent run has no primary repository source");
+    const primaryNormalizedUrl = normalizedGithubUrl(primaryRepoUrl);
+    let primaryEvidenceSource = await ctx.db.query("evidenceSources").withIndex("by_dao_and_url", (q: any) => q.eq("daoId", parent.daoId).eq("normalizedUrl", primaryNormalizedUrl)).unique();
+    if (!primaryEvidenceSource) {
+      const primaryEvidenceSourceId = await ctx.db.insert("evidenceSources", {
+        daoId: parent.daoId,
+        kind: "repository",
+        role: "contract_source",
+        repoUrl: primaryRepoUrl,
+        normalizedUrl: primaryNormalizedUrl,
+        enabled: true,
+        discoveredFrom: `Backfilled from legacy run ${parent._id}`,
+        createdBy: "system",
+        createdAt: args.now,
+        updatedAt: args.now,
+      });
+      primaryEvidenceSource = await ctx.db.get(primaryEvidenceSourceId);
+    }
+    if (!primaryEvidenceSource) throw new Error("Primary repository evidence source could not be created");
+    const activeSources = await ctx.db.query("evidenceSources").withIndex("by_dao", (q: any) => q.eq("daoId", parent.daoId)).collect();
+    const enabledSources = activeSources.filter((source: any) => source.enabled);
+    const sources = enabledSources.map((source: any) => {
+      const isPrimary = normalizedGithubUrl(source.repoUrl) === primaryNormalizedUrl;
+      const parentSource = parentRunSources.find((item) => normalizedGithubUrl(item.repoUrl) === normalizedGithubUrl(source.repoUrl));
+      return {
+        evidenceSourceId: source._id,
+        role: (isPrimary ? "contract_source" : source.role) as RepositoryRole,
+        repoUrl: source.repoUrl,
+        commitSha: parentSource?.commitSha,
+        isPrimary,
+      };
+    });
+    if (!sources.some((source) => source.isPrimary) && sources.length) sources[0].isPrimary = true;
+    const newRunId = await insertRun(ctx, {
+      dao,
+      sources,
+      now: args.now,
+      parentRunId: parent._id,
+      revision: (parent.revision ?? 1) + 1,
+      revisionReason: `Added ${args.role} repository ${args.repoUrl}`,
+    });
+    return { daoId: parent.daoId, evidenceSourceId: evidenceSource._id, runId: newRunId, sourceCount: sources.length };
+  },
+});
+
+export const createSuccessor = mutation({
+  args: {
+    token: v.string(),
+    runId: v.id("daoRuns"),
+    reason: v.string(),
+    createdBy: v.union(v.literal("user"), v.literal("agent"), v.literal("system")),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const parent = await ctx.db.get(args.runId);
+    if (!parent) throw new Error("DAO analysis run was not found");
+    const dao = await ctx.db.get(parent.daoId);
+    if (!dao) throw new Error("DAO was not found");
+    let runSources = await ctx.db.query("runEvidenceSources").withIndex("by_run", (q) => q.eq("runId", parent._id)).collect();
+    if (runSources.length === 0) {
+      const normalizedUrl = normalizedGithubUrl(parent.repoUrl);
+      let evidenceSource = await ctx.db.query("evidenceSources").withIndex("by_dao_and_url", (q: any) => q.eq("daoId", parent.daoId).eq("normalizedUrl", normalizedUrl)).unique();
+      if (!evidenceSource) {
+        const evidenceSourceId = await ctx.db.insert("evidenceSources", {
+          daoId: parent.daoId,
+          kind: "repository",
+          role: "contract_source",
+          repoUrl: parent.repoUrl,
+          normalizedUrl,
+          enabled: true,
+          discoveredFrom: `Backfilled from legacy run ${parent._id}`,
+          createdBy: "system",
+          createdAt: args.now,
+          updatedAt: args.now,
+        });
+        evidenceSource = await ctx.db.get(evidenceSourceId);
+      }
+      if (!evidenceSource) throw new Error("Primary repository evidence source could not be created");
+      runSources = [{
+        evidenceSourceId: evidenceSource._id,
+        role: "contract_source",
+        repoUrl: parent.repoUrl,
+        commitSha: parent.commitSha,
+        isPrimary: true,
+      }] as any;
+    }
+    const sources = runSources.map((source: any) => ({
+      evidenceSourceId: source.evidenceSourceId,
+      role: source.role as RepositoryRole,
+      repoUrl: source.repoUrl,
+      commitSha: source.commitSha,
+      isPrimary: source.isPrimary,
+    }));
+    const runId = await insertRun(ctx, {
+      dao,
+      sources,
+      now: args.now,
+      parentRunId: parent._id,
+      revision: (parent.revision ?? 1) + 1,
+      revisionReason: args.reason.trim().slice(0, 500) || `Re-verify run ${parent._id}`,
+      reuseParentEvidence: true,
+    });
+    return { daoId: parent.daoId, runId, parentRunId: parent._id, sourceCount: sources.length, createdBy: args.createdBy };
+  },
+});
+
+export const updateSourcePins = mutation({
+  args: {
+    token: v.string(),
+    runId: v.id("daoRuns"),
+    workerId: v.string(),
+    sources: v.array(v.object({ workspaceKey: v.string(), commitSha: v.string() })),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.workerId !== args.workerId) throw new Error("Run lease is not owned by this worker");
+    const rows = await ctx.db.query("runEvidenceSources").withIndex("by_run", (q) => q.eq("runId", args.runId)).collect();
+    for (const source of args.sources) {
+      const row = rows.find((item) => item.workspaceKey === source.workspaceKey);
+      if (row) await ctx.db.patch(row._id, { commitSha: source.commitSha, updatedAt: args.now });
+    }
   },
 });
 
@@ -171,13 +658,27 @@ export const clearAll = internalMutation({
   args: {},
   handler: async (ctx) => {
     const tableNames = [
+      "daoLearnings",
+      "learningProposals",
+      "adminFeedbackEvents",
+      "adminInputRequests",
+      "dashboards",
       "messages",
       "conversations",
+      "rpcSecretStaging",
+      "rpcProviders",
       "manifests",
+      "graphUncertainties",
+      "graphJobs",
+      "graphEdges",
+      "graphNodes",
+      "graphSnapshots",
       "artifacts",
+      "runEvidenceSources",
       "runEvents",
       "runPhases",
       "daoRuns",
+      "evidenceSources",
       "daos",
     ] as const;
     const deleted: Record<string, number> = {};
@@ -214,22 +715,22 @@ export const claimNext = mutation({
     workerId: v.string(),
     now: v.number(),
     leaseMs: v.number(),
+    activeRunIds: v.optional(v.array(v.id("daoRuns"))),
   },
-  handler: async (ctx, { token, workerId, now, leaseMs }) => {
+  handler: async (ctx, { token, workerId, now, leaseMs, activeRunIds = [] }) => {
     requireServiceToken(token);
+    const active = new Set(activeRunIds);
     const queued = await ctx.db
       .query("daoRuns")
       .withIndex("by_status", (q) => q.eq("status", "queued"))
       .order("asc")
       .first();
-    const staleRunning = queued
-      ? null
-      : (await ctx.db
-          .query("daoRuns")
-          .withIndex("by_status", (q) => q.eq("status", "running"))
-          .collect())
-          .find((run) => (run.leaseExpiresAt ?? 0) < now);
-    const run = queued ?? staleRunning;
+    const running = queued
+      ? []
+      : await ctx.db.query("daoRuns").withIndex("by_status", (q) => q.eq("status", "running")).collect();
+    const ownedRunning = running.find((run) => run.workerId === workerId && !active.has(run._id));
+    const staleRunning = running.find((run) => (run.leaseExpiresAt ?? 0) < now && !active.has(run._id));
+    const run = queued ?? ownedRunning ?? staleRunning;
     if (!run) return null;
 
     await ctx.db.patch(run._id, {
@@ -244,7 +745,7 @@ export const claimNext = mutation({
     await appendEvent(ctx, run, {
       kind: "info",
       phase: run.currentPhase,
-      message: staleRunning ? "Analysis run resumed after an interrupted worker" : "Analysis worker started",
+      message: queued ? "Analysis worker started" : "Analysis run resumed after an interrupted worker",
       now,
     });
     return await ctx.db.get(run._id);
@@ -277,9 +778,15 @@ export const updateRun = mutation({
     commitSha: v.optional(v.string()),
     chainIds: v.optional(v.array(v.number())),
     observedAtBlocks: v.optional(
-      v.array(v.object({ chainId: v.number(), blockNumber: v.number(), blockHash: v.optional(v.string()) })),
+      v.array(v.object({
+        chainId: v.number(),
+        blockNumber: v.number(),
+        blockHash: v.optional(v.string()),
+        rpcProviderId: v.optional(v.string()),
+        rpcProviderKind: v.optional(v.string()),
+        rpcEndpointHost: v.optional(v.string()),
+      })),
     ),
-    agentThreadId: v.optional(v.string()),
     executionPlan: v.optional(v.any()),
     warnings: v.optional(v.array(v.string())),
   },
@@ -288,26 +795,10 @@ export const updateRun = mutation({
     const run = await ctx.db.get(args.runId);
     if (!run || run.workerId !== args.workerId) throw new Error("Run lease is not owned by this worker");
     const patch: Record<string, unknown> = { updatedAt: args.now };
-    for (const key of ["commitSha", "chainIds", "observedAtBlocks", "agentThreadId", "executionPlan", "warnings"] as const) {
+    for (const key of ["commitSha", "chainIds", "observedAtBlocks", "executionPlan", "warnings"] as const) {
       if (args[key] !== undefined) patch[key] = args[key];
     }
     await ctx.db.patch(args.runId, patch);
-  },
-});
-
-export const setAgentThread = mutation({
-  args: {
-    token: v.string(),
-    runId: v.id("daoRuns"),
-    threadId: v.string(),
-    now: v.number(),
-  },
-  handler: async (ctx, { token, runId, threadId, now }) => {
-    requireServiceToken(token);
-    const run = await ctx.db.get(runId);
-    if (!run) throw new Error("DAO run was not found");
-    if (!run.agentThreadId) await ctx.db.patch(runId, { agentThreadId: threadId, updatedAt: now });
-    return run.agentThreadId ?? threadId;
   },
 });
 
@@ -501,6 +992,70 @@ export const retry = mutation({
       updatedAt: now,
     });
     await appendEvent(ctx, run, { kind: "info", message: "Analysis run queued for retry", now });
+  },
+});
+
+export const rebuildGraph = mutation({
+  args: { token: v.string(), runId: v.id("daoRuns"), now: v.number() },
+  handler: async (ctx, { token, runId, now }) => {
+    requireServiceToken(token);
+    const run = await ctx.db.get(runId);
+    if (!run || !["completed", "failed", "cancelled"].includes(run.status)) {
+      throw new Error("Knowledge graph rebuild requires an inactive run");
+    }
+
+    const graphPhase = await ctx.db
+      .query("runPhases")
+      .withIndex("by_run_and_name", (q) => q.eq("runId", runId).eq("name", "graph"))
+      .unique();
+    if (graphPhase) {
+      await ctx.db.patch(graphPhase._id, {
+        status: "pending",
+        error: undefined,
+        outputArtifactId: undefined,
+        completedAt: undefined,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("runPhases", {
+        runId,
+        name: "graph",
+        status: "pending",
+        attempt: 0,
+        warnings: [],
+        updatedAt: now,
+      });
+    }
+
+    const assemblyPhase = await ctx.db
+      .query("runPhases")
+      .withIndex("by_run_and_name", (q) => q.eq("runId", runId).eq("name", "assembly"))
+      .unique();
+    if (assemblyPhase) {
+      await ctx.db.patch(assemblyPhase._id, {
+        status: "pending",
+        error: undefined,
+        outputArtifactId: undefined,
+        completedAt: undefined,
+        updatedAt: now,
+      });
+    }
+
+    const oldManifest = await ctx.db.query("manifests").withIndex("by_run", (q) => q.eq("runId", runId)).unique();
+    if (oldManifest) await ctx.db.delete(oldManifest._id);
+    await ctx.db.patch(runId, {
+      status: "queued",
+      currentPhase: "graph",
+      completedPhases: run.completedPhases.filter((phase: string) => !["graph", "assembly"].includes(phase)),
+      progress: Math.min(run.progress, Math.round((PHASES.indexOf("graph") / PHASES.length) * 100)),
+      error: undefined,
+      workerId: undefined,
+      leaseExpiresAt: undefined,
+      completedAt: undefined,
+      updatedAt: now,
+    });
+    await ctx.db.patch(run.daoId, { latestManifestId: undefined, updatedAt: now });
+    await appendEvent(ctx, run, { kind: "info", phase: "graph", message: "Knowledge graph build queued", now });
   },
 });
 

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
@@ -13,6 +13,7 @@ const MAX_REPO_BYTES = 500 * 1024 * 1024;
 const MAX_FILES = 25_000;
 const ADDRESS_PATTERN = /0x[a-fA-F0-9]{40}/g;
 const activeChildren = new Set();
+const repositoryLocks = new Map();
 
 if (!runnerToken) throw new Error("RUNNER_TOKEN is required");
 
@@ -142,6 +143,28 @@ async function command(commandName, args, options = {}) {
   });
 }
 
+async function forgeBuildWithExecutableRepair(repoRoot, compilerOverride = {}) {
+  const compilerArgs = [];
+  if (compilerOverride.evmVersion) compilerArgs.push("--evm-version", compilerOverride.evmVersion);
+  if (Number.isInteger(compilerOverride.optimizerRuns)) compilerArgs.push("--optimizer-runs", String(compilerOverride.optimizerRuns));
+  const build = async () => await command("forge", ["build", "--build-info", "--force", "--skip", "test", "--skip", "script", ...compilerArgs], {
+    cwd: repoRoot,
+    timeoutMs: 12 * 60_000,
+    maxOutput: 4 * 1024 * 1024,
+  });
+  try {
+    return await build();
+  } catch (error) {
+    const match = String(error.message ?? "").match(/["'](\/tmp\/qwatch-runner\/\.svm\/[^"']+\/solc-[0-9.]+)["']:\s*Permission denied/i);
+    if (!match) throw error;
+    const compilerPath = path.resolve(match[1]);
+    const allowedRoot = "/tmp/qwatch-runner/.svm/";
+    if (!compilerPath.startsWith(allowedRoot)) throw error;
+    await chmod(compilerPath, 0o700);
+    return await build();
+  }
+}
+
 async function walk(root) {
   const results = [];
   const queue = [""];
@@ -236,7 +259,7 @@ function parseCompilerSettings(configs) {
     }
     const enabled = content.match(/optimizer(?:_enabled)?\s*[:=]\s*(true|false)/i);
     if (enabled) optimizerEnabled = enabled[1].toLowerCase() === "true";
-    const runs = content.match(/(?:optimizer_)?runs\s*[:=]\s*([0-9]+)/i);
+    const runs = content.match(/\b(?:optimizer_)?runs\b\s*[:=]\s*([0-9]+)/i);
     if (runs) optimizerRuns = Number(runs[1]);
   }
   return { solcVersions: [...versions], optimizerEnabled, optimizerRuns };
@@ -247,6 +270,8 @@ const NETWORK_IDS = {
   ethereum: 1,
   sepolia: 11155111,
   optimism: 10,
+  "optimism-sepolia": 11155420,
+  op_sepolia: 11155420,
   arbitrum: 42161,
   arbitrum_one: 42161,
   base: 8453,
@@ -281,12 +306,96 @@ function candidateSources(files) {
       if (/^broadcast\/.+\/run-(?:latest|[0-9]+)\.json$/.test(lower)) return { ...file, kind: "foundry_broadcast", reliability: 1 };
       if (/^deployments\/.+\.json$/.test(lower)) return { ...file, kind: "hardhat_deploy", reliability: 0.98 };
       if (/^\.openzeppelin\/.+\.json$/.test(lower)) return { ...file, kind: "openzeppelin_manifest", reliability: 0.95 };
+      if (/(^|\/)config\/[^/]+\.json$/.test(lower)) return { ...file, kind: "configuration", reliability: 0.9 };
+      if (/(^|\/)subgraph(?:\.[^.]+)?\.(?:yaml|yml|json)$/.test(lower)) return { ...file, kind: "configuration", reliability: 0.9 };
       if (/(?:address|deployment|network).+\.(?:json|ts|js|toml|yaml|yml)$/.test(lower)) return { ...file, kind: "configuration", reliability: 0.75 };
       if (/^readme(?:\.[a-z]+)?$/i.test(file.path)) return { ...file, kind: "documentation", reliability: 0.55 };
       return null;
     })
     .filter(Boolean)
     .sort((a, b) => b.reliability - a.reliability || a.path.localeCompare(b.path));
+}
+
+function normalizeRepositoryInputs({ repoUrl, commitSha, repositories }) {
+  const supplied = Array.isArray(repositories) ? repositories.slice(0, 50) : [];
+  const values = supplied.length ? supplied : [{ repoUrl, commitSha, role: "contract_source", isPrimary: true, workspaceKey: "primary" }];
+  const seen = new Set();
+  return values.map((value, index) => {
+    const canonicalUrl = validateRepoUrl(value.repoUrl);
+    const key = typeof value.workspaceKey === "string" && /^[a-z0-9][a-z0-9._-]{0,119}$/i.test(value.workspaceKey)
+      ? value.workspaceKey
+      : canonicalUrl.split("/").slice(-2).join("--").toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+    if (seen.has(key)) throw new HttpError(400, `Duplicate repository workspace key: ${key}`);
+    seen.add(key);
+    return {
+      evidenceSourceId: typeof value.evidenceSourceId === "string" ? value.evidenceSourceId : null,
+      repoUrl: canonicalUrl,
+      commitSha: typeof value.commitSha === "string" ? value.commitSha : null,
+      role: typeof value.role === "string" ? value.role : "unknown",
+      workspaceKey: key,
+      isPrimary: value.isPrimary === true || (index === 0 && !values.some((entry) => entry.isPrimary === true)),
+    };
+  });
+}
+
+function repositoryRootFor(runId, repository) {
+  return repository.isPrimary
+    ? path.join(runDirectory(runId), "repo")
+    : path.join(runDirectory(runId), "repositories", repository.workspaceKey);
+}
+
+async function withRepositoryLock(key, operation) {
+  const prior = repositoryLocks.get(key) ?? Promise.resolve();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const tail = prior.catch(() => {}).then(() => gate);
+  repositoryLocks.set(key, tail);
+  await prior.catch(() => {});
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (repositoryLocks.get(key) === tail) repositoryLocks.delete(key);
+  }
+}
+
+async function ensureRepositoryEntryUnlocked(runId, repository) {
+  const root = repositoryRootFor(runId, repository);
+  await mkdir(path.dirname(root), { recursive: true });
+  let cloneRequired = false;
+  try {
+    await stat(path.join(root, ".git"));
+    const remote = (await command("git", ["remote", "get-url", "origin"], { cwd: root })).stdout.trim().replace(/\.git$/, "");
+    cloneRequired = remote !== repository.repoUrl;
+  } catch {
+    cloneRequired = true;
+  }
+  if (cloneRequired) {
+    await rm(root, { recursive: true, force: true });
+    await command("git", ["clone", "--depth", "1", "--no-tags", "--single-branch", repository.repoUrl, root], {
+      cwd: path.dirname(root), timeoutMs: 180_000, maxOutput: 512_000,
+    });
+  }
+  if (repository.commitSha) {
+    if (!/^[0-9a-f]{40}$/i.test(repository.commitSha)) throw new HttpError(400, "Invalid pinned commit");
+    const current = (await command("git", ["rev-parse", "HEAD"], { cwd: root })).stdout.trim();
+    if (current !== repository.commitSha) {
+      await command("git", ["fetch", "--depth", "1", "origin", repository.commitSha], { cwd: root, timeoutMs: 180_000 });
+      await command("git", ["checkout", "--detach", repository.commitSha], { cwd: root });
+    }
+  }
+  const resolvedCommit = (await command("git", ["rev-parse", "HEAD"], { cwd: root })).stdout.trim();
+  return { ...repository, root, commitSha: resolvedCommit };
+}
+
+async function ensureRepositoryEntry(runId, repository) {
+  const root = repositoryRootFor(runId, repository);
+  return await withRepositoryLock(root, () => ensureRepositoryEntryUnlocked(runId, repository));
+}
+
+async function ensureRepositoryEntries(request) {
+  const repositories = normalizeRepositoryInputs(request);
+  return await Promise.all(repositories.map((repository) => ensureRepositoryEntry(request.runId, repository)));
 }
 
 async function writeArtifact(runId, phase, name, value) {
@@ -305,58 +414,85 @@ async function writeArtifact(runId, phase, name, value) {
   };
 }
 
-async function intake({ runId, repoUrl }) {
-  const runRoot = runDirectory(runId);
-  const repoRoot = path.join(runRoot, "repo");
-  const canonicalUrl = validateRepoUrl(repoUrl);
-  await mkdir(runRoot, { recursive: true });
-
-  try {
-    await stat(path.join(repoRoot, ".git"));
-    const remote = (await command("git", ["remote", "get-url", "origin"], { cwd: repoRoot })).stdout.trim().replace(/\.git$/, "");
-    if (remote !== canonicalUrl) {
-      await rm(repoRoot, { recursive: true, force: true });
-      throw new Error("clone_required");
-    }
-  } catch (error) {
-    if (error.message !== "clone_required") await rm(repoRoot, { recursive: true, force: true });
-    await command("git", ["clone", "--depth", "1", "--no-tags", "--single-branch", canonicalUrl, repoRoot], {
-      cwd: runRoot,
-      timeoutMs: 180_000,
-      maxOutput: 512_000,
-    });
-  }
-
-  const commitSha = (await command("git", ["rev-parse", "HEAD"], { cwd: repoRoot })).stdout.trim();
-  const files = await walk(repoRoot);
+async function profileRepository(repository) {
+  const files = await walk(repository.root);
   const configPaths = files
     .map((file) => file.path)
     .filter((name) => /^(?:foundry\.toml|hardhat\.config\.(?:js|cjs|mjs|ts)|truffle-config\.(?:js|cjs|ts))$/.test(name));
-  const configs = await Promise.all(configPaths.map(async (name) => ({ path: name, content: await readText(repoRoot, name) })));
+  const configs = await Promise.all(configPaths.map(async (name) => ({ path: name, content: await readText(repository.root, name) })));
+  const packagePaths = files.filter((file) => /(^|\/)package\.json$/.test(file.path) && file.size < 2 * 1024 * 1024).slice(0, 100);
+  const packages = [];
+  for (const packageFile of packagePaths) {
+    try {
+      const value = JSON.parse(await readText(repository.root, packageFile.path, 2 * 1024 * 1024));
+      packages.push({
+        path: packageFile.path,
+        name: typeof value.name === "string" ? value.name : null,
+        version: typeof value.version === "string" ? value.version : null,
+        dependencies: Object.keys(value.dependencies ?? {}).slice(0, 500),
+        devDependencies: Object.keys(value.devDependencies ?? {}).slice(0, 500),
+        peerDependencies: Object.keys(value.peerDependencies ?? {}).slice(0, 500),
+      });
+    } catch {
+      // Malformed package manifests remain visible through repository search.
+    }
+  }
   const readmePath = files.find((file) => /^readme(?:\.[a-z]+)?$/i.test(file.path))?.path;
-  const readme = readmePath ? await readText(repoRoot, readmePath, 80_000) : "";
+  const readme = readmePath ? await readText(repository.root, readmePath, 80_000) : "";
   const interestingFiles = files
     .map((file) => file.path)
-    .filter((name) => /(^|\/)(?:contracts?|src|script|scripts|deploy|deployments|broadcast|\.openzeppelin|docs?)(\/|$)|readme|foundry\.toml|hardhat\.config/i.test(name))
+    .filter((name) => /(^|\/)(?:contracts?|src|script|scripts|deploy|deployments|broadcast|\.openzeppelin|docs?|config)(\/|$)|readme|package\.json|subgraph|foundry\.toml|hardhat\.config/i.test(name))
     .slice(0, 2_000);
-  const profile = {
-    schemaVersion: "repo-profile-v1",
-    repo: { url: canonicalUrl, commit: commitSha },
+  return {
+    evidenceSourceId: repository.evidenceSourceId,
+    role: repository.role,
+    workspaceKey: repository.workspaceKey,
+    isPrimary: repository.isPrimary,
+    repo: { url: repository.repoUrl, commit: repository.commitSha },
     toolchains: detectToolchains(files),
     compiler: parseCompilerSettings(configs),
     networks: detectNetworks(files),
     candidateAddressSources: candidateSources(files).slice(0, 500),
     interestingFiles,
     inventory: { fileCount: files.length, analyzedBytes: files.reduce((total, file) => total + file.size, 0) },
+    packages,
+    readme: readme.slice(0, 40_000),
+    configs: configs.map((config) => ({ path: config.path, content: config.content.slice(0, 20_000) })),
   };
-  const artifact = await writeArtifact(runId, "intake", "repo-profile.json", profile);
+}
+
+async function intake(request) {
+  const repositories = await ensureRepositoryEntries(request);
+  const repositoryProfiles = await Promise.all(repositories.map(profileRepository));
+  const primary = repositoryProfiles.find((repository) => repository.isPrimary) ?? repositoryProfiles[0];
+  const profile = {
+    schemaVersion: "repo-profile-v2",
+    repo: primary.repo,
+    repositories: repositoryProfiles.map(({ readme, configs, ...repository }) => repository),
+    toolchains: primary.toolchains,
+    compiler: primary.compiler,
+    networks: [...new Map(repositoryProfiles.flatMap((repository) => repository.networks).map((network) => [network.chainId, network])).values()],
+    candidateAddressSources: repositoryProfiles.flatMap((repository) => repository.candidateAddressSources.map((source) => ({ ...source, workspaceKey: repository.workspaceKey, role: repository.role }))).slice(0, 2_000),
+    interestingFiles: repositoryProfiles.flatMap((repository) => repository.interestingFiles.map((file) => `${repository.workspaceKey}:${file}`)).slice(0, 5_000),
+    inventory: {
+      repositoryCount: repositoryProfiles.length,
+      fileCount: repositoryProfiles.reduce((total, repository) => total + repository.inventory.fileCount, 0),
+      analyzedBytes: repositoryProfiles.reduce((total, repository) => total + repository.inventory.analyzedBytes, 0),
+    },
+  };
+  const artifact = await writeArtifact(request.runId, "intake", "repo-profile.json", profile);
   return {
     profile,
     artifact,
     agentEvidence: {
       profile,
-      readme: readme.slice(0, 40_000),
-      configs: configs.map((config) => ({ path: config.path, content: config.content.slice(0, 20_000) })),
+      repositories: repositoryProfiles.map(({ readme, configs, ...repository }) => ({
+        ...repository,
+        readme,
+        configs,
+      })),
+      readme: primary.readme,
+      configs: primary.configs,
     },
   };
 }
@@ -384,62 +520,80 @@ async function ensureRepository({ runId, repoUrl, commitSha }) {
   return repoRoot;
 }
 
-function inferChainId(sourcePath) {
-  const parts = sourcePath.toLowerCase().split("/");
+function inferChainId(sourcePath, repository) {
+  const parts = sourcePath.toLowerCase().split("/").flatMap((part) => [part, part.replace(/\.(?:json|ya?ml|toml|js|ts)$/i, "")]);
   const numeric = parts.find((part) => /^[0-9]{1,10}$/.test(part));
   if (numeric) return Number(numeric);
+  if (parts.includes("mainnet") && /(?:optimism|[-_/]on[-_/]op)(?:$|[-_/])/i.test(repository?.repoUrl ?? "")) return 10;
   for (const part of parts) if (NETWORK_IDS[part]) return NETWORK_IDS[part];
   return null;
 }
 
-function collectJsonAddresses(value, sourcePath, candidates, trail = []) {
+function collectJsonAddresses(value, sourcePath, candidates, repository, reliability, trail = []) {
   if (typeof value === "string") {
     for (const address of value.match(ADDRESS_PATTERN) ?? []) {
+      if (/^0x0{40}$/i.test(address)) continue;
       candidates.push({
         address,
-        chainId: inferChainId(sourcePath),
+        chainId: inferChainId(sourcePath, repository),
         contractName: trail.at(-1) ?? null,
         sourceHint: `${sourcePath}:${trail.join(".")}`,
-        confidence: sourcePath.startsWith("broadcast/") ? 1 : sourcePath.startsWith("deployments/") ? 0.98 : 0.85,
+        confidence: sourcePath.includes(":broadcast/") ? 1 : sourcePath.includes(":deployments/") ? 0.98 : reliability,
         extraction: "structured",
+        evidenceSourceId: repository.evidenceSourceId,
+        workspaceKey: repository.workspaceKey,
+        repoUrl: repository.repoUrl,
+        repositoryRole: repository.role,
       });
     }
   } else if (Array.isArray(value)) {
-    value.forEach((entry, index) => collectJsonAddresses(entry, sourcePath, candidates, [...trail, String(index)]));
+    value.forEach((entry, index) => collectJsonAddresses(entry, sourcePath, candidates, repository, reliability, [...trail, String(index)]));
   } else if (value && typeof value === "object") {
     for (const [key, entry] of Object.entries(value)) {
-      collectJsonAddresses(entry, sourcePath, candidates, [...trail, key]);
+      collectJsonAddresses(entry, sourcePath, candidates, repository, reliability, [...trail, key]);
     }
   }
 }
 
-async function extractCandidates({ runId, repoUrl, commitSha }) {
-  const repoRoot = await ensureRepository({ runId, repoUrl, commitSha });
-  const files = await walk(repoRoot);
-  const sourceFiles = candidateSources(files).slice(0, 1_000);
+async function extractCandidates(request) {
+  const repositories = await ensureRepositoryEntries(request);
   const candidates = [];
   const fuzzySources = [];
 
-  for (const source of sourceFiles) {
-    if (source.path.endsWith(".json") && source.size < 10 * 1024 * 1024) {
-      try {
-        collectJsonAddresses(JSON.parse(await readText(repoRoot, source.path, 10 * 1024 * 1024)), source.path, candidates);
-      } catch {
-        // Malformed JSON remains available to fuzzy extraction below.
+  for (const repository of repositories) {
+    const files = await walk(repository.root);
+    const sourceFiles = candidateSources(files).slice(0, 1_000);
+    for (const source of sourceFiles) {
+      const qualifiedPath = `${repository.workspaceKey}:${source.path}`;
+      if (source.path.endsWith(".json") && source.size < 10 * 1024 * 1024) {
+        try {
+          collectJsonAddresses(JSON.parse(await readText(repository.root, source.path, 10 * 1024 * 1024)), qualifiedPath, candidates, repository, source.reliability);
+        } catch {
+          // Malformed JSON remains available to fuzzy extraction below.
+        }
       }
-    }
-    if (source.kind === "documentation" || source.kind === "configuration") {
-      const content = await readText(repoRoot, source.path, 80_000);
-      fuzzySources.push({ path: source.path, content: content.slice(0, 40_000) });
-      for (const address of content.match(ADDRESS_PATTERN) ?? []) {
-        candidates.push({
-          address,
-          chainId: inferChainId(source.path),
-          contractName: null,
-          sourceHint: source.path,
-          confidence: source.reliability,
-          extraction: "text_regex",
+      if (source.kind === "documentation" || source.kind === "configuration") {
+        const content = await readText(repository.root, source.path, 80_000);
+        fuzzySources.push({
+          path: qualifiedPath,
+          repository: { evidenceSourceId: repository.evidenceSourceId, workspaceKey: repository.workspaceKey, repoUrl: repository.repoUrl, commitSha: repository.commitSha, role: repository.role },
+          content: content.slice(0, 40_000),
         });
+        for (const address of content.match(ADDRESS_PATTERN) ?? []) {
+          if (/^0x0{40}$/i.test(address)) continue;
+          candidates.push({
+            address,
+            chainId: inferChainId(source.path, repository),
+            contractName: null,
+            sourceHint: qualifiedPath,
+            confidence: source.reliability,
+            extraction: "text_regex",
+            evidenceSourceId: repository.evidenceSourceId,
+            workspaceKey: repository.workspaceKey,
+            repoUrl: repository.repoUrl,
+            repositoryRole: repository.role,
+          });
+        }
       }
     }
   }
@@ -454,7 +608,7 @@ async function extractCandidates({ runId, repoUrl, commitSha }) {
     schemaVersion: "address-candidates-v1",
     candidates: [...deduplicated.values()].sort((a, b) => b.confidence - a.confidence),
   };
-  const artifact = await writeArtifact(runId, "extraction", "address-candidates.json", result);
+  const artifact = await writeArtifact(request.runId, "extraction", "address-candidates.json", result);
   return { result, artifact, fuzzySources: fuzzySources.slice(0, 40) };
 }
 
@@ -477,23 +631,45 @@ function contractNameFromArtifact(value, sourcePath) {
   return target || path.basename(sourcePath, ".json");
 }
 
-async function compileRepository({ runId, repoUrl, commitSha }) {
-  const repoRoot = await ensureRepository({ runId, repoUrl, commitSha });
+async function compileRepository(request) {
+  const { runId } = request;
+  const repositories = await ensureRepositoryEntries(request);
+  const primaryRepository = repositories.find((repository) => repository.isPrimary) ?? repositories[0];
+  const repoRoot = primaryRepository.root;
   const files = await walk(repoRoot);
   const toolchains = detectToolchains(files);
+  const allowedEvmVersions = new Set(["homestead", "tangerineWhistle", "spuriousDragon", "byzantium", "constantinople", "petersburg", "istanbul", "berlin", "london", "paris", "shanghai", "cancun", "prague"]);
+  const compilerOverride = {
+    evmVersion: allowedEvmVersions.has(request.evmVersion) ? request.evmVersion : undefined,
+    optimizerRuns: Number.isInteger(request.optimizerRuns) && request.optimizerRuns >= 0 && request.optimizerRuns <= 10_000_000
+      ? request.optimizerRuns
+      : undefined,
+  };
   const profile = await readText(runnerRoot, `runs/${runId}/artifacts/intake/repo-profile.json`, 2 * 1024 * 1024)
     .then((content) => JSON.parse(content))
     .catch(() => ({}));
   const cacheKey = createHash("sha256").update(JSON.stringify({
-    commit: profile.repo?.commit ?? null,
+    schema: "multi-repository-compile-v2",
+    commit: primaryRepository.commitSha ?? profile.repo?.commit ?? null,
     compiler: profile.compiler ?? {},
+    compilerOverride,
     toolchains,
   })).digest("hex");
   const cachePath = path.join(runnerRoot, "cache/compile", `${cacheKey}.json`);
   try {
     const cached = JSON.parse(await readFile(cachePath, "utf8"));
-    if (cached.schemaVersion === "compiled-artifacts-v1" && Array.isArray(cached.artifacts)) {
-      const result = { ...cached, cache: { key: cacheKey, hit: true } };
+    if (cached.schemaVersion === "compiled-artifacts-v1" && Array.isArray(cached.artifacts) && (cached.compiled || cached.artifacts.length > 0)) {
+      const result = {
+        ...cached,
+        artifacts: cached.artifacts.map((artifact) => ({
+          ...artifact,
+          evidenceSourceId: artifact.evidenceSourceId ?? primaryRepository.evidenceSourceId,
+          workspaceKey: artifact.workspaceKey ?? primaryRepository.workspaceKey,
+          repoUrl: artifact.repoUrl ?? primaryRepository.repoUrl,
+          commitSha: artifact.commitSha ?? primaryRepository.commitSha,
+        })),
+        cache: { key: cacheKey, hit: true },
+      };
       const artifact = await writeArtifact(runId, "matching", "compiled-artifacts.json", result);
       return { result, artifact };
     }
@@ -502,14 +678,31 @@ async function compileRepository({ runId, repoUrl, commitSha }) {
   }
   const warnings = [];
   let compiled = false;
+  const hasNodeModules = await stat(path.join(repoRoot, "node_modules")).then((info) => info.isDirectory()).catch(() => false);
+
+  if (files.some((file) => file.path === "package.json") && !hasNodeModules) {
+    try {
+      if (files.some((file) => file.path === "yarn.lock")) {
+        await command("yarn", ["install", "--frozen-lockfile", "--ignore-scripts", "--non-interactive"], {
+          cwd: repoRoot,
+          timeoutMs: 12 * 60_000,
+          maxOutput: 4 * 1024 * 1024,
+        });
+      } else if (files.some((file) => file.path === "package-lock.json")) {
+        await command("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+          cwd: repoRoot,
+          timeoutMs: 12 * 60_000,
+          maxOutput: 4 * 1024 * 1024,
+        });
+      }
+    } catch (error) {
+      warnings.push(`Dependency installation failed: ${error.message}`);
+    }
+  }
 
   if (toolchains.includes("foundry")) {
     try {
-      await command("forge", ["build", "--build-info", "--force"], {
-        cwd: repoRoot,
-        timeoutMs: 12 * 60_000,
-        maxOutput: 4 * 1024 * 1024,
-      });
+      await forgeBuildWithExecutableRepair(repoRoot, compilerOverride);
       compiled = true;
     } catch (error) {
       warnings.push(`Foundry compilation failed: ${error.message}`);
@@ -555,6 +748,10 @@ async function compileRepository({ runId, repoUrl, commitSha }) {
       const sourceName = value.sourceName ?? value.ast?.absolutePath ?? artifactPath;
       artifacts.push({
         id: `${sourceName}:${contractName}`,
+        evidenceSourceId: primaryRepository.evidenceSourceId,
+        workspaceKey: primaryRepository.workspaceKey,
+        repoUrl: primaryRepository.repoUrl,
+        commitSha: primaryRepository.commitSha,
         contractName,
         sourceName,
         artifactPath,
@@ -578,15 +775,17 @@ async function compileRepository({ runId, repoUrl, commitSha }) {
     schemaVersion: "compiled-artifacts-v1",
     compiled,
     toolchains,
-    compiler: profile.compiler ?? {},
+    compiler: { ...(profile.compiler ?? {}), ...compilerOverride },
     artifacts,
     warnings,
     cache: { key: cacheKey, hit: false },
   };
-  await mkdir(path.dirname(cachePath), { recursive: true });
-  const cacheTemporaryPath = `${cachePath}.tmp-${process.pid}`;
-  await writeFile(cacheTemporaryPath, `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 });
-  await rename(cacheTemporaryPath, cachePath);
+  if (compiled || artifacts.length > 0) {
+    await mkdir(path.dirname(cachePath), { recursive: true });
+    const cacheTemporaryPath = `${cachePath}.tmp-${process.pid}`;
+    await writeFile(cacheTemporaryPath, `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 });
+    await rename(cacheTemporaryPath, cachePath);
+  }
   const artifact = await writeArtifact(runId, "matching", "compiled-artifacts.json", result);
   return { result, artifact };
 }
@@ -647,51 +846,67 @@ async function runSlither({ runId, repoUrl, commitSha }) {
   return { result, artifact };
 }
 
-async function searchRepository({ runId, repoUrl, commitSha, query, path: relativePath, glob, maxResults = 100 }) {
+async function searchRepository(request) {
+  const { query, path: relativePath, glob, maxResults = 100, workspaceKey } = request;
   if (typeof query !== "string" || query.length === 0 || query.length > 500) throw new HttpError(400, "Invalid search query");
   const limit = Number(maxResults);
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, "maxResults must be from 1 to 200");
   if (glob !== undefined && (typeof glob !== "string" || glob.length === 0 || glob.length > 500)) throw new HttpError(400, "Invalid search glob");
-  const repoRoot = await ensureRepository({ runId, repoUrl, commitSha });
-  const target = relativePath === undefined ? "." : await safeRepositoryPath(repoRoot, relativePath);
-  const args = ["--json", "--line-number", "--column", "--color", "never", "--max-count", String(limit)];
-  if (glob) args.push("--glob", glob);
-  args.push("--", query, target);
-  const search = await command("rg", args, {
-    cwd: repoRoot,
-    timeoutMs: 60_000,
-    maxOutput: 2 * 1024 * 1024,
-    allowedExitCodes: [0, 1],
-  });
+  const repositories = await ensureRepositoryEntries(request);
+  const selected = workspaceKey ? repositories.filter((repository) => repository.workspaceKey === workspaceKey) : repositories;
+  if (selected.length === 0) throw new HttpError(404, `Repository workspace was not found: ${workspaceKey}`);
   const matches = [];
-  for (const line of search.stdout.split("\n")) {
-    if (!line) continue;
-    try {
-      const event = JSON.parse(line);
-      if (event.type !== "match") continue;
-      const absoluteMatchPath = path.resolve(repoRoot, event.data.path?.text ?? "");
-      const displayedPath = path.relative(repoRoot, absoluteMatchPath).split(path.sep).join("/");
-      matches.push({
-        path: displayedPath,
-        line: event.data.line_number,
-        column: (event.data.submatches?.[0]?.start ?? 0) + 1,
-        text: event.data.lines?.text?.replace(/\r?\n$/, "") ?? "",
-      });
-      if (matches.length >= limit) break;
-    } catch {
-      // Ignore non-match diagnostic events.
+  for (const repository of selected) {
+    const target = relativePath === undefined ? "." : await safeRepositoryPath(repository.root, relativePath);
+    const args = ["--json", "--line-number", "--column", "--color", "never", "--max-count", String(limit)];
+    if (glob) args.push("--glob", glob);
+    args.push("--", query, target);
+    const search = await command("rg", args, {
+      cwd: repository.root,
+      timeoutMs: 60_000,
+      maxOutput: 2 * 1024 * 1024,
+      allowedExitCodes: [0, 1],
+    });
+    for (const line of search.stdout.split("\n")) {
+      if (!line) continue;
+      try {
+        const event = JSON.parse(line);
+        if (event.type !== "match") continue;
+        const absoluteMatchPath = path.resolve(repository.root, event.data.path?.text ?? "");
+        const displayedPath = path.relative(repository.root, absoluteMatchPath).split(path.sep).join("/");
+        matches.push({
+          workspaceKey: repository.workspaceKey,
+          repoUrl: repository.repoUrl,
+          commitSha: repository.commitSha,
+          role: repository.role,
+          path: displayedPath,
+          qualifiedPath: `${repository.workspaceKey}:${displayedPath}`,
+          line: event.data.line_number,
+          column: (event.data.submatches?.[0]?.start ?? 0) + 1,
+          text: event.data.lines?.text?.replace(/\r?\n$/, "") ?? "",
+        });
+        if (matches.length >= limit) break;
+      } catch {
+        // Ignore non-match diagnostic events.
+      }
     }
+    if (matches.length >= limit) break;
   }
-  return { schemaVersion: "repository-search-v1", query, matches, truncated: matches.length >= limit };
+  return { schemaVersion: "repository-search-v2", query, repositoryCount: selected.length, matches, truncated: matches.length >= limit };
 }
 
-async function readRepository({ runId, repoUrl, commitSha, path: relativePath, startLine = 1, maxLines = 200 }) {
+async function readRepository(request) {
+  const { path: relativePath, startLine = 1, maxLines = 200, workspaceKey } = request;
   const firstLine = Number(startLine);
   const limit = Number(maxLines);
   if (!Number.isInteger(firstLine) || firstLine < 1 || firstLine > 10_000_000) throw new HttpError(400, "Invalid startLine");
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new HttpError(400, "maxLines must be from 1 to 500");
-  const repoRoot = await ensureRepository({ runId, repoUrl, commitSha });
-  const absolutePath = await safeRepositoryPath(repoRoot, relativePath);
+  const repositories = await ensureRepositoryEntries(request);
+  const repository = workspaceKey
+    ? repositories.find((entry) => entry.workspaceKey === workspaceKey)
+    : repositories.find((entry) => entry.isPrimary) ?? repositories[0];
+  if (!repository) throw new HttpError(404, `Repository workspace was not found: ${workspaceKey ?? "primary"}`);
+  const absolutePath = await safeRepositoryPath(repository.root, relativePath);
   const info = await stat(absolutePath);
   if (!info.isFile()) throw new HttpError(400, "Repository path is not a file");
   if (info.size > 2 * 1024 * 1024) throw new HttpError(413, "Repository file exceeds the 2 MB direct-read limit");
@@ -699,8 +914,12 @@ async function readRepository({ runId, repoUrl, commitSha, path: relativePath, s
   const lines = content.split(/\r?\n/);
   const selected = lines.slice(firstLine - 1, firstLine - 1 + limit);
   return {
-    schemaVersion: "repository-read-v1",
-    path: path.relative(repoRoot, absolutePath).split(path.sep).join("/"),
+    schemaVersion: "repository-read-v2",
+    workspaceKey: repository.workspaceKey,
+    repoUrl: repository.repoUrl,
+    commitSha: repository.commitSha,
+    role: repository.role,
+    path: path.relative(repository.root, absolutePath).split(path.sep).join("/"),
     startLine: firstLine,
     endLine: firstLine + selected.length - 1,
     totalLines: lines.length,

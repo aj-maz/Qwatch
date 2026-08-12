@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  PHASES,
   bytecodeMatches,
   diffManifests,
   extractPush4Selectors,
   stripCborMetadata,
   validateManifest,
 } from "../src/lib.mjs";
-import { harnessExecutionPlan } from "../src/phases.mjs";
+import { harnessExecutionPlan, replayPermissions } from "../src/phases.mjs";
+
+test("builds the repository graph before deployment-specific phases", () => {
+  assert.ok(PHASES.indexOf("graph") < PHASES.indexOf("resolution"));
+  assert.ok(PHASES.indexOf("graph") < PHASES.indexOf("interpretation"));
+});
 
 function manifest(overrides = {}) {
   return {
@@ -77,7 +83,7 @@ test("planner may skip deployment work when no address claims exist", () => {
     repositoryAssessment: { kind: "contract_library", confidence: 0.99, basis: "library README" },
     proposedPlan: { resolution: "skip", matching: "skip", facts: "skip", interpretation: "skip", rationale: "no deployment evidence" },
   }, []);
-  assert.deepEqual(plan.decisions, { resolution: "skip", matching: "skip", facts: "skip", interpretation: "skip", assembly: "run" });
+  assert.deepEqual(plan.decisions, { resolution: "skip", matching: "skip", facts: "skip", interpretation: "skip", graph: "run", assembly: "run" });
   assert.deepEqual(plan.harnessAdjustments, []);
 });
 
@@ -94,6 +100,41 @@ test("deployment claims activate mandatory deterministic trust gates", () => {
     repositoryAssessment: { kind: "unknown", confidence: 0.5, basis: "ambiguous repo" },
     proposedPlan: { resolution: "skip", matching: "skip", facts: "skip", interpretation: "skip", rationale: "planner preferred to stop" },
   }, [{ address: "0x1111111111111111111111111111111111111111", chainId: 1 }]);
-  assert.deepEqual(plan.decisions, { resolution: "run", matching: "run", facts: "run", interpretation: "skip", assembly: "run" });
+  assert.deepEqual(plan.decisions, { resolution: "run", matching: "run", facts: "run", interpretation: "skip", graph: "run", assembly: "run" });
   assert.equal(plan.harnessAdjustments.length, 3);
+});
+
+test("permission replay keeps RPC selection scoped to the run DAO", async () => {
+  const selections = [];
+  const calls = [];
+  const context = {
+    rpcProviders: {
+      get(chainId, options) {
+        selections.push({ chainId, options });
+        return { id: "rpc-mainnet" };
+      },
+      async call(chainId, method, params, options) {
+        calls.push({ chainId, method, params, options });
+        const result = {
+          eth_call: `0x${"0".repeat(64)}`,
+          eth_getCode: "0x01",
+          eth_getLogs: [],
+        }[method];
+        return { result };
+      },
+    },
+  };
+  const value = await replayPermissions(context, {
+    contracts: [{
+      address: "0x1111111111111111111111111111111111111111",
+      chainId: 1,
+      status: "resolved",
+    }],
+    observedAtBlocks: [{ chainId: 1, blockNumber: 0 }],
+  }, [], "dao_123");
+
+  assert.deepEqual(value, { roles: [], owners: [], warnings: [] });
+  assert.deepEqual(selections, [{ chainId: 1, options: { daoId: "dao_123" } }]);
+  assert.ok(calls.length >= 2);
+  assert.ok(calls.every((call) => call.options.daoId === "dao_123"));
 });

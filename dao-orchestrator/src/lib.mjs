@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import path from "node:path";
 
 export const PHASES = [
   "intake",
+  "graph",
   "extraction",
   "resolution",
   "matching",
@@ -38,16 +41,71 @@ export async function readArtifact(runId, phase, filename) {
   return JSON.parse(value);
 }
 
+export async function readGraphJobCache(inputHash) {
+  if (!/^[a-f0-9]{64}$/.test(inputHash)) return null;
+  try {
+    const content = await readFile(path.join("/analysis", "graph-job-cache", inputHash.slice(0, 2), `${inputHash}.json`), "utf8");
+    const value = JSON.parse(content);
+    return value?.inputHash === inputHash ? value.output : null;
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+export async function writeGraphJobCache(inputHash, output) {
+  if (!/^[a-f0-9]{64}$/.test(inputHash)) throw new Error("Invalid graph job cache key");
+  const directory = path.join("/analysis", "graph-job-cache", inputHash.slice(0, 2));
+  const absolutePath = path.join(directory, `${inputHash}.json`);
+  await mkdir(directory, { recursive: true });
+  const content = `${JSON.stringify({ inputHash, output }, null, 2)}\n`;
+  const temporaryPath = `${absolutePath}.tmp-${process.pid}-${Date.now()}`;
+  await writeFile(temporaryPath, content, { mode: 0o600 });
+  await rename(temporaryPath, absolutePath);
+  return { absolutePath, contentHash: sha256(content), size: Buffer.byteLength(content) };
+}
+
 export async function postJson(url, body, headers = {}, timeoutMs = 5 * 60_000) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+  const target = new URL(url);
+  const payload = JSON.stringify(body);
+  const request = target.protocol === "https:" ? httpsRequest : httpRequest;
+  return await new Promise((resolve, reject) => {
+    const outgoing = request(target, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(payload),
+        ...headers,
+      },
+    }, (response) => {
+      const chunks = [];
+      let size = 0;
+      response.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > 16 * 1024 * 1024) {
+          outgoing.destroy(new Error("JSON response exceeded 16 MiB"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        let data = {};
+        try {
+          data = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+        } catch {
+          data = {};
+        }
+        if ((response.statusCode ?? 500) < 200 || (response.statusCode ?? 500) >= 300) {
+          reject(new Error(data.error ?? `${url} returned ${response.statusCode}`));
+          return;
+        }
+        resolve(data);
+      });
+    });
+    outgoing.setTimeout(timeoutMs, () => outgoing.destroy(new Error(`${url} timed out after ${timeoutMs}ms`)));
+    outgoing.on("error", reject);
+    outgoing.end(payload);
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error ?? `${url} returned ${response.status}`);
-  return data;
 }
 
 export function asAddress(storageValue) {
