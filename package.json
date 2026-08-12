@@ -9,7 +9,7 @@
     "typecheck": "tsc -b --pretty false",
     "test": "npm run test:baseline",
     "test:baseline": "npm run build && npm run test:migration-baseline && npm --prefix core-plane test && npm --prefix agent-api test && npm --prefix dao-orchestrator test && npm --prefix repo-runner test && docker compose config --quiet",
-    "test:migration-baseline": "node --test test/source-baseline.test.mjs test/data-baseline.test.mjs",
+    "test:migration-baseline": "node --test test/source-baseline.test.mjs test/data-baseline.test.mjs test/legacy-convex-importer.test.mjs",
     "test:source-baseline": "node --test test/source-baseline.test.mjs",
     "convex:dev": "convex dev",
     "convex:once": "convex dev --once"

@@ -2291,7 +2291,7 @@ Rules for completing a milestone:
 
 ### Stage 2: establish immutable imported truth
 
-- [ ] **M2A — Logical Convex importer.** Import all 22 logical tables in dependency order with `legacyRef`, stable IDs, creation times, ordering, count reconciliation, and orphan reporting. Gate: export/import fixture reconciliation and projection lookup tests pass.
+- [x] **M2A — Logical Convex importer.** Import all 22 logical tables in dependency order with `legacyRef`, stable IDs, creation times, ordering, count reconciliation, and orphan reporting. Gate: export/import fixture reconciliation and projection lookup tests pass. Report: `docs/implementation-reports/M2A-logical-convex-importer.md`.
 - [ ] **M2B — Filesystem objects and secret migration.** Import analysis artifacts, graph cache, registered runner outputs, and rebuildable workspace inventory into content-addressed objects; migrate RPC secrets to opaque resource records. Gate: byte/hash mismatches emit explicit events, legacy paths resolve, and no endpoint appears in projections or logs.
 
 ### Stage 3: dual publication and projections

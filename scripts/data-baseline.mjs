@@ -14,60 +14,9 @@ import {
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const EXPECTED_TABLES = [
-  "daos",
-  "evidenceSources",
-  "daoRuns",
-  "runEvidenceSources",
-  "runPhases",
-  "runEvents",
-  "artifacts",
-  "manifests",
-  "graphSnapshots",
-  "graphNodes",
-  "graphEdges",
-  "graphUncertainties",
-  "graphJobs",
-  "dashboards",
-  "adminInputRequests",
-  "adminFeedbackEvents",
-  "learningProposals",
-  "daoLearnings",
-  "conversations",
-  "rpcProviders",
-  "rpcSecretStaging",
-  "messages",
-];
+import { EXPECTED_TABLES, REFERENCE_FIELDS } from "../core-plane/src/legacy-convex-contract.mjs";
 
-const REFERENCE_FIELDS = {
-  daos: { latestRunId: "daoRuns", latestManifestId: "manifests", activeGraphSnapshotId: "graphSnapshots" },
-  evidenceSources: { daoId: "daos" },
-  daoRuns: { daoId: "daos", parentRunId: "daoRuns" },
-  runEvidenceSources: { daoId: "daos", runId: "daoRuns", evidenceSourceId: "evidenceSources" },
-  runPhases: { runId: "daoRuns", outputArtifactId: "artifacts" },
-  runEvents: { runId: "daoRuns" },
-  artifacts: { runId: "daoRuns" },
-  manifests: { daoId: "daos", runId: "daoRuns" },
-  graphSnapshots: { daoId: "daos", runId: "daoRuns", parentSnapshotId: "graphSnapshots" },
-  graphNodes: { daoId: "daos", runId: "daoRuns", snapshotId: "graphSnapshots" },
-  graphEdges: { daoId: "daos", runId: "daoRuns", snapshotId: "graphSnapshots" },
-  graphUncertainties: { daoId: "daos", runId: "daoRuns", snapshotId: "graphSnapshots" },
-  graphJobs: { daoId: "daos", runId: "daoRuns" },
-  dashboards: { daoId: "daos", runId: "daoRuns", conversationId: "conversations" },
-  adminInputRequests: {
-    daoId: "daos",
-    runId: "daoRuns",
-    dashboardId: "dashboards",
-    answeredByFeedbackId: "adminFeedbackEvents",
-  },
-  adminFeedbackEvents: { daoId: "daos", runId: "daoRuns", dashboardId: "dashboards", requestId: "adminInputRequests" },
-  learningProposals: { daoId: "daos", runId: "daoRuns", dashboardId: "dashboards", sourceFeedbackIds: "adminFeedbackEvents[]" },
-  daoLearnings: { daoId: "daos", sourceProposalId: "learningProposals" },
-  conversations: { daoId: "daos", runId: "daoRuns", graphSnapshotId: "graphSnapshots" },
-  rpcProviders: { daoId: "daos" },
-  rpcSecretStaging: { conversationId: "conversations", daoId: "daos" },
-  messages: { conversationId: "conversations", daoId: "daos", runId: "daoRuns", graphSnapshotId: "graphSnapshots" },
-};
+export { EXPECTED_TABLES };
 
 const DEFAULT_REPOSITORY_ROOT = fileURLToPath(new URL("..", import.meta.url));
 

@@ -96,4 +96,8 @@ test("declares immutable PostgreSQL records with non-null logical scope keys", a
   assert.match(migration, /UNIQUE \(scope_key, scope_sequence\)/);
   assert.match(migration, /scope_key text GENERATED ALWAYS AS[^;]+PRIMARY KEY/s);
   assert.equal((migration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 4);
+  const importMigration = await readFile(new URL("../migrations/002_legacy_convex_import.sql", import.meta.url), "utf8");
+  assert.match(importMigration, /CREATE TABLE qwatch_core\.legacy_import_batches/);
+  assert.match(importMigration, /UNIQUE \(source_system, logical_table, legacy_id\)/);
+  assert.equal((importMigration.match(/EXECUTE FUNCTION qwatch_core\.reject_immutable_change\(\)/g) ?? []).length, 4);
 });

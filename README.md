@@ -66,6 +66,8 @@ The deterministic graph seed creates repository and source-file nodes, connects 
 
 The migration kernel lives under `core-plane/`. PostgreSQL is authoritative for immutable object metadata, catalog versions, World revisions, ordered events, and atomic active-World pointers; protected content-addressed bytes live in `core-objects`. The current Compose stack is registered and activated as `qwatch.world.legacy-wrapped@1`. The file-backed adapter remains the fast conformance implementation used by invariant and router tests.
 
+The Stage 2 logical importer consumes only an extracted Convex export, never Convex's internal PostgreSQL layout. It preserves every source document, `_id`, `_creationTime`, table position, dependency order, and reference as immutable `legacyRef` records. See `docs/legacy-convex-import-operations.md` for the protected operator workflow; the current live dataset is not imported automatically during normal startup.
+
 ## Generated DAO dashboards and admin learning
 
 The Dashboard workspace uses the versioned catalog in `dashboard/catalog.json`. Codex composes a declarative `qwatch-dashboard-v1` spec from registered components, datasets, and feedback capabilities; it never generates React, database queries, permissions, or mutations. The Agent API validates component/dataset compatibility, feedback targets, collection fields, layout bounds, and agent-created admin input requests before saving a dashboard.

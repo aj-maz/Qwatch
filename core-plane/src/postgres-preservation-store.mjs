@@ -4,6 +4,7 @@ import path from "node:path";
 import pg from "pg";
 
 const { Pool } = pg;
+const MIGRATIONS = ["001_preservation_kernel", "002_legacy_convex_import"];
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -71,11 +72,12 @@ export class PostgresPreservationStore {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["qwatch_core.schema_migrations"]);
       await client.query("CREATE SCHEMA IF NOT EXISTS qwatch_core");
       await client.query("CREATE TABLE IF NOT EXISTS qwatch_core.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT clock_timestamp())");
-      const applied = await client.query("SELECT 1 FROM qwatch_core.schema_migrations WHERE version = $1", ["001_preservation_kernel"]);
-      if (!applied.rowCount) {
-        const migration = await readFile(new URL("../migrations/001_preservation_kernel.sql", import.meta.url), "utf8");
+      for (const version of MIGRATIONS) {
+        const applied = await client.query("SELECT 1 FROM qwatch_core.schema_migrations WHERE version = $1", [version]);
+        if (applied.rowCount) continue;
+        const migration = await readFile(new URL(`../migrations/${version}.sql`, import.meta.url), "utf8");
         await client.query(migration);
-        await client.query("INSERT INTO qwatch_core.schema_migrations(version) VALUES ($1)", ["001_preservation_kernel"]);
+        await client.query("INSERT INTO qwatch_core.schema_migrations(version) VALUES ($1)", [version]);
       }
       await client.query("COMMIT");
     } catch (error) {
