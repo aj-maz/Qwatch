@@ -176,6 +176,7 @@ export class FabricController {
         Mounts: [],
         Tmpfs: { "/tmp": "rw,exec,nosuid,nodev,size=67108864,mode=1777" },
         NetworkMode: networkPolicy === "egress" ? "bridge" : "none",
+        ...(networkPolicy === "egress" ? { Dns: ["1.1.1.1", "8.8.8.8"] } : {}),
       },
     });
     try {

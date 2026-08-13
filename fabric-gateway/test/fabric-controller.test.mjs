@@ -79,7 +79,9 @@ test("builds, tests, and invokes extensions as disposable least-authority contai
     assert.equal("Privileged" in config.HostConfig, false);
   }
   assert.equal(testConfig.HostConfig.NetworkMode, "none");
+  assert.equal("Dns" in testConfig.HostConfig, false);
   assert.equal(invokeConfig.HostConfig.NetworkMode, "bridge");
+  assert.deepEqual(invokeConfig.HostConfig.Dns, ["1.1.1.1", "8.8.8.8"]);
   assert(invokeConfig.Env[0].startsWith("QWATCH_CAPABILITY_INPUT="));
 });
 

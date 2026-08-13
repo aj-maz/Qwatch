@@ -1,6 +1,6 @@
 # Autonomous self-extension controller plan
 
-Status: M18A–M18C complete — live acceptance in progress
+Status: M18A–M18D complete — live acceptance retry pending
 
 ## Failure exposed by Cactus governance discovery
 
@@ -55,6 +55,15 @@ The chat agent never receives Core credentials, Docker authority, host mounts, o
 - [x] Ensure later run-scoped AgentRuns inherit the activated World while old AgentRuns remain pinned.
 - [x] Record build, test, activation, invocation, limitation, and failure provenance.
 - [x] Write the M18C implementation report and commit the milestone.
+
+## M18D — Rootless egress DNS hardening
+
+The first real Cactus attempt falsified the assumption that Docker's default `bridge` alone provides usable DNS inside the nested rootless Fabric daemon. Agent-authored images built and passed offline tests, but explicit-egress smoke invocations returned `Name does not resolve`; no run-local World was activated.
+
+- [x] Give only explicit-`egress` one-shot containers bounded DNS resolvers while keeping test/default containers networkless.
+- [x] Add regression coverage proving the Docker request contains no DNS authority for `none` and the bounded resolver list for `egress`.
+- [x] Deploy the fix and prove a real agent-authored image can resolve and fetch the exact public Cactus URL.
+- [x] Write the M18D implementation report and commit the milestone before repeating live acceptance.
 
 ## Live acceptance — the motivating gap
 
