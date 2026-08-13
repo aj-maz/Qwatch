@@ -11,6 +11,7 @@ import {
   agentTaskWorkspace,
   recoverableThreadErrorKind,
   runWithThreadRecovery,
+  safeToolFailureContext,
 } from "../src/codex-app-server.mjs";
 
 test("grants isolated write authority only below the repair root and within explicit paths", () => {
@@ -56,9 +57,38 @@ test("turn notifications expose readable summaries and bounded tool activity", (
       kind: "tool",
       label: "Using an investigation tool",
       detail: "qwatch_dao · Knowledge Graph Query",
+      toolName: "knowledge_graph_query",
       status: "running",
     },
   );
+});
+
+test("failed tool progress exposes bounded safe context without raw credentials", () => {
+  const failure = safeToolFailureContext("capability_create", new Error("tool.inputSchema.pattern is not allowed; Bearer super-secret-token; api_key=abcdefghijklmnopqrstuv; https://example.com/path?token=secret"));
+  assert.deepEqual(failure, {
+    stage: "Contract validation",
+    summary: "tool.inputSchema.pattern is not allowed; Bearer [redacted]; api_key=[redacted]; https://example.com/path",
+  });
+  assert.deepEqual(codexProgressEvent({
+    method: "item/completed",
+    params: { item: { id: "tool-failed", type: "dynamicToolCall", tool: "capability_create", status: "failed" } },
+  }, { failure }), {
+    id: "item:tool-failed",
+    kind: "tool",
+    label: "Tool failed",
+    detail: "Capability Create",
+    toolName: "capability_create",
+    failure,
+    status: "failed",
+  });
+  assert.deepEqual(safeToolFailureContext("repository_search", new Error("Command failed: rg --json -- Governor( .; regex parse error: unclosed group")), {
+    stage: "Search query",
+    summary: "The search pattern is not a valid regular expression.",
+  });
+  assert.deepEqual(safeToolFailureContext("capability_create", new Error("Build test command failed: docker run --env SECRET=do-not-show image")), {
+    stage: "Build and offline tests",
+    summary: "The bounded tool process failed before returning a usable result.",
+  });
 });
 
 test("raw reasoning and command output are never forwarded as progress", () => {

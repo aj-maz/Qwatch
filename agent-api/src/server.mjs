@@ -808,6 +808,10 @@ const server = createServer(async (request, response) => {
               label: redactExactSecrets(activity.label ?? "", rpcInput.secrets),
               detail: activity.detail ? redactExactSecrets(activity.detail, rpcInput.secrets) : undefined,
               delta: activity.delta ? redactExactSecrets(activity.delta, rpcInput.secrets) : undefined,
+              failure: activity.failure ? {
+                ...activity.failure,
+                summary: redactExactSecrets(activity.failure.summary ?? "Tool execution failed", rpcInput.secrets),
+              } : undefined,
             },
           }),
         });

@@ -56,6 +56,12 @@ type ChatActivity = {
   label: string;
   detail?: string;
   delta?: string;
+  toolName?: string;
+  failure?: {
+    stage: string;
+    summary: string;
+    recovered?: boolean;
+  };
   status: "running" | "complete" | "failed";
 };
 
@@ -128,12 +134,41 @@ function AgentActivity({ activities }: { activities: ChatActivity[] }) {
     return <LoaderCircle className="size-3.5 animate-spin text-primary" />;
   };
 
+  const activityIcon = (activity: ChatActivity) => {
+    if (activity.status !== "failed" || !activity.failure) return <span className="mt-0.5 shrink-0">{iconFor(activity)}</span>;
+    const tooltipId = `failure-${activity.id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+    const outcome = activity.failure.recovered ? "Recovered: a later attempt of this tool succeeded." : "Unresolved in this attempt; the agent may retry with corrected input.";
+    return (
+      <span className="group relative mt-0.5 shrink-0">
+        <button
+          type="button"
+          className="rounded-sm outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          aria-label={`${activity.failure.stage}: ${activity.failure.summary}`}
+          aria-describedby={tooltipId}
+          title={`${activity.failure.stage}: ${activity.failure.summary}`}
+        >
+          {iconFor(activity)}
+        </button>
+        <span
+          id={tooltipId}
+          role="tooltip"
+          className="pointer-events-none absolute left-0 top-6 z-50 hidden w-80 rounded-lg border border-border bg-popover p-3 text-left text-[11px] leading-5 text-popover-foreground shadow-xl group-hover:block group-focus-within:block"
+        >
+          <span className="block font-semibold">{activity.detail ?? activity.toolName ?? "Tool failure"}</span>
+          <span className="mt-1 block"><span className="font-medium">Stage:</span> {activity.failure.stage}</span>
+          <span className="block"><span className="font-medium">Reason:</span> {activity.failure.summary}</span>
+          <span className={cn("mt-1 block", activity.failure.recovered ? "text-emerald-700" : "text-muted-foreground")}>{outcome}</span>
+        </span>
+      </span>
+    );
+  };
+
   return (
     <div className="flex gap-3">
       <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-card">
         <Bot className="size-4" />
       </div>
-      <div className="w-full max-w-[92%] overflow-hidden rounded-2xl rounded-tl-sm border border-border bg-card shadow-sm">
+      <div className="w-full max-w-[92%] overflow-visible rounded-2xl rounded-tl-sm border border-border bg-card shadow-sm">
         <div className="flex items-center justify-between border-b border-border/70 bg-muted/35 px-4 py-2.5">
           <div className="flex items-center gap-2 text-xs font-medium">
             <LoaderCircle className="size-3.5 animate-spin" />
@@ -144,11 +179,17 @@ function AgentActivity({ activities }: { activities: ChatActivity[] }) {
         <div className="space-y-3 px-4 py-3">
           {activities.slice(-6).map((activity) => (
             <div key={activity.id} className="flex items-start gap-2.5 text-xs">
-              <span className="mt-0.5 shrink-0">{iconFor(activity)}</span>
+              {activityIcon(activity)}
               <div className="min-w-0">
                 <p className="font-medium text-foreground">{activity.label}</p>
                 {activity.detail ? (
                   <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap leading-5 text-muted-foreground">{activity.detail}</p>
+                ) : null}
+                {activity.failure ? (
+                  <p className={cn("mt-1 line-clamp-2 leading-5", activity.failure.recovered ? "text-emerald-700" : "text-red-700")}>
+                    {activity.failure.stage}: {activity.failure.summary}
+                    {activity.failure.recovered ? " · recovered on retry" : ""}
+                  </p>
                 ) : null}
               </div>
             </div>
@@ -348,13 +389,18 @@ function Chat({ account, onLogout }: { account: ChatGptAccount; onLogout: () => 
         }
         if (streamEvent.type === "activity") {
           setActivities((current) => {
-            const existing = current.find((entry) => entry.id === streamEvent.activity.id);
+            const recovered = streamEvent.activity.status === "complete" && streamEvent.activity.toolName
+              ? current.map((entry) => entry.status === "failed" && entry.toolName === streamEvent.activity.toolName && entry.failure
+                ? { ...entry, failure: { ...entry.failure, recovered: true } }
+                : entry)
+              : current;
+            const existing = recovered.find((entry) => entry.id === streamEvent.activity.id);
             const detail = streamEvent.activity.delta
               ? `${existing?.detail ?? ""}${streamEvent.activity.delta}`.slice(-1_200)
               : streamEvent.activity.detail ?? existing?.detail;
             const merged = { ...existing, ...streamEvent.activity, detail } as ChatActivity;
             delete merged.delta;
-            return [...current.filter((entry) => entry.id !== merged.id), merged].slice(-10);
+            return [...recovered.filter((entry) => entry.id !== merged.id), merged].slice(-10);
           });
         }
       });

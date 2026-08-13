@@ -29,7 +29,48 @@ function readableToolName(value) {
     .slice(0, 100);
 }
 
-export function codexProgressEvent(message) {
+function redactFailureText(value) {
+  let text = String(value ?? "Tool execution failed")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  text = text.replace(/(Bearer\s+)[^\s,;]+/gi, "$1[redacted]");
+  text = text.replace(/((?:api[_-]?key|access[_-]?token|auth(?:orization)?|password|secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[redacted]");
+  text = text.replace(/https?:\/\/[^\s)]+/gi, (candidate) => {
+    try {
+      const url = new URL(candidate.replace(/[.,;:]$/, ""));
+      return `${url.origin}${url.pathname}`;
+    } catch {
+      return "[redacted URL]";
+    }
+  });
+  text = text.replace(/\b[A-Za-z0-9_-]{48,}\b/g, "[redacted opaque value]");
+  return text.slice(0, 360) || "Tool execution failed";
+}
+
+export function safeToolFailureContext(tool, error) {
+  const rawMessage = error instanceof Error ? error.message : String(error ?? "");
+  const summary = /regex parse error|unclosed (?:group|parenthes)|invalid regular expression/i.test(rawMessage)
+    ? "The search pattern is not a valid regular expression."
+    : /command failed/i.test(rawMessage)
+      ? "The bounded tool process failed before returning a usable result."
+    : redactFailureText(rawMessage);
+  const haystack = `${tool ?? ""} ${rawMessage}`.toLowerCase();
+  let stage = "Tool execution";
+  if (/capability_create/.test(haystack)) {
+    if (/schema|must require|not allowed|maxlength|maxitems|minimum|maximum|invalid self-extension|secret material|source\.|path is unsafe|collides/.test(haystack)) stage = "Contract validation";
+    else if (/build|docker|image|test command|fixture/.test(haystack)) stage = "Build and offline tests";
+    else if (/smoke|invoke|invocation|network|dns|resolve|http/.test(haystack)) stage = "Smoke execution";
+    else if (/publish|catalog|world|event_id|compare-and-swap|activation/.test(haystack)) stage = "Immutable publication";
+    else stage = "Capability creation";
+  } else if (/repository_search/.test(haystack)) {
+    stage = /regex|regular expression|unclosed|parse error|invalid search/.test(haystack) ? "Search query" : /workspace.*not found/.test(haystack) ? "Repository scope" : "Repository search";
+  } else if (/rpc_provider|rpc/.test(haystack)) stage = "RPC access";
+  else if (/timeout|timed out/.test(haystack)) stage = "Execution timeout";
+  return { stage, summary };
+}
+
+export function codexProgressEvent(message, { failure = null } = {}) {
   const method = message?.method;
   const params = message?.params ?? {};
   const item = params.item ?? {};
@@ -75,16 +116,20 @@ export function codexProgressEvent(message) {
       return {
         id,
         kind: "tool",
-        label: completed ? "Investigation tool finished" : "Using an investigation tool",
+        label: status === "failed" ? "Investigation tool failed" : completed ? "Investigation tool finished" : "Using an investigation tool",
         detail: [item.appContext?.appName ?? item.server, readableToolName(item.tool)].filter(Boolean).join(" · ").slice(0, 180),
+        toolName: item.tool,
+        ...(failure ? { failure } : {}),
         status,
       };
     case "dynamicToolCall":
       return {
         id,
         kind: "tool",
-        label: completed ? "Tool finished" : "Using a tool",
+        label: status === "failed" ? "Tool failed" : completed ? "Tool finished" : "Using a tool",
         detail: readableToolName(item.tool),
+        toolName: item.tool,
+        ...(failure ? { failure } : {}),
         status,
       };
     case "commandExecution":
@@ -647,6 +692,8 @@ export class CodexAppServer extends EventEmitter {
         threadId,
         agentTelemetry,
         toolTimers,
+        toolItems: new Map(),
+        toolFailures: new Map(),
         onProgress,
         resolve: (turn) => {
           settle(resolve, turn);
@@ -702,6 +749,14 @@ export class CodexAppServer extends EventEmitter {
       this.#write({ id: message.id, result: { contentItems: [{ type: "inputText", text: JSON.stringify(value) }], success: true } });
     } catch (error) {
       const text = (error instanceof Error ? error.message : "World tool call failed").slice(0, 1_000);
+      const state = this.#turns.get(turnId);
+      const itemIds = state?.toolItems?.get(tool) ?? [];
+      const itemId = message.params?.callId ?? message.params?.itemId ?? itemIds.at(-1) ?? null;
+      const failure = safeToolFailureContext(tool, error);
+      if (state && itemId) {
+        state.toolFailures.set(itemId, failure);
+        state.onProgress?.({ id: `item:${itemId}`, kind: "tool", label: "Tool failed", detail: readableToolName(tool), toolName: tool, failure, status: "failed" });
+      }
       this.#write({ id: message.id, result: { contentItems: [{ type: "inputText", text }], success: false } });
     }
   }
@@ -735,13 +790,23 @@ export class CodexAppServer extends EventEmitter {
 
     const turnId = message.params?.turnId ?? message.params?.turn?.id;
     if (turnId && message.method === "item/started") {
-      this.#startRpcToolWatchdog(turnId, message.params?.item);
+      const item = message.params?.item;
+      this.#startRpcToolWatchdog(turnId, item);
+      const state = this.#turns.get(turnId);
+      if (state?.toolItems && item?.id && ["mcpToolCall", "dynamicToolCall"].includes(item.type) && item.tool) {
+        state.toolItems.set(item.tool, [...(state.toolItems.get(item.tool) ?? []), item.id].slice(-20));
+      }
     }
     if (turnId && message.method === "item/completed") {
       this.#finishToolWatchdog(turnId, message.params?.item?.id);
       mergeToolLineage(this.#turns.get(turnId)?.agentTelemetry, [message.params?.item]);
     }
-    const progress = codexProgressEvent(message);
+    const item = message.params?.item;
+    const state = turnId ? this.#turns.get(turnId) : null;
+    const observedFailure = item?.status === "failed"
+      ? state?.toolFailures?.get(item.id) ?? (item?.error?.message ? safeToolFailureContext(item.tool, item.error.message) : null)
+      : null;
+    const progress = codexProgressEvent(message, { failure: observedFailure });
     if (turnId && progress) {
       this.#turns.get(turnId)?.onProgress?.(progress);
     }
