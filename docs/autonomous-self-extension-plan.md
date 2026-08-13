@@ -1,0 +1,74 @@
+# Autonomous self-extension controller plan
+
+Status: M18A complete — M18B in progress
+
+## Failure exposed by Cactus governance discovery
+
+The root investigator can recognize that it lacks deterministic Cactus/Tally organization discovery, but it cannot close that gap itself. Qwatch currently contains three disconnected pieces:
+
+1. public Fabric build/stack primitives;
+2. immutable capability, image, dataset, tool-catalog, and World records; and
+3. an internal `createRunLocalExtension` fixture with a hard-coded echo interface.
+
+There is no agent-callable controller connecting gap definition, bounded source, isolated build, test execution, smoke invocation, immutable publication, run-local activation, immediate use, and retry. The investigator therefore recommends a manually implemented capability even though Section 11 of the Capability OS specification requires it to create and use the missing capability during the investigation.
+
+## Required loop
+
+```text
+recognize missing capability
+  → define objective, assumptions, interface, source, and tests
+  → build and test an OCI image inside rootless Fabric
+  → smoke-invoke it with the original task input
+  → publish immutable schema/image/capability/catalog records
+  → atomically activate a run-local successor World
+  → return the smoke result immediately
+  → invoke the extension again through a stable controller or its new alias
+  → record limitations and failures without corrupting the parent World
+```
+
+The chat agent never receives Core credentials, Docker authority, host mounts, or unrestricted host execution. Failed builds, tests, and smoke invocations do not publish or activate a World.
+
+## M18A — Self-extension authority contract
+
+- [x] Define a bounded capability objective, threat assumptions, tool schema, build context, tests, and initial invocation contract.
+- [x] Require run scoping, collision-resistant extension/tool names, explicit limitations, and secret-free inputs.
+- [x] Validate a conservative JSON-schema subset for future gateway enforcement.
+- [x] Bound source files, Dockerfile, commands, arguments, and expected result sizes.
+- [x] Add adversarial fixtures for schema escape, path escape, secret material, oversized contexts, reserved aliases, and malformed objectives.
+- [x] Write the M18A implementation report and commit the milestone.
+
+## M18B — Isolated executable extension runtime
+
+- [ ] Add one-shot Fabric image test and invocation with no mounts, no capabilities, no host namespaces, bounded resources/output/time, read-only root, and explicit network policy.
+- [ ] Add protected Core-to-Fabric build/test/run clients without exposing the daemon or gateway token to agents.
+- [ ] Generalize run-local extension publication from the echo fixture to a supplied bounded tool definition.
+- [ ] Route World-pinned extension aliases by immutable image digest.
+- [ ] Prove failed build/test/invocation leaves the run-local World pointer unchanged.
+- [ ] Write the M18B implementation report and commit the milestone.
+
+## M18C — Root-agent create, activate, use, and retry
+
+- [ ] Publish `capability_create` and `capability_invoke` through an immutable installation successor World.
+- [ ] Make `capability_create` build, test, smoke-run, publish, activate, and return the original invocation result in one audited tool run.
+- [ ] Make `capability_invoke` resolve only active run-local bindings and enforce their published schemas.
+- [ ] Teach the root investigator to use the controller when a capability gap blocks safe read-only work instead of recommending manual implementation.
+- [ ] Ensure later run-scoped AgentRuns inherit the activated World while old AgentRuns remain pinned.
+- [ ] Record build, test, activation, invocation, limitation, and failure provenance.
+- [ ] Write the M18C implementation report and commit the milestone.
+
+## Live acceptance — the motivating gap
+
+- [ ] Give the investigator a selected DAO run and ask it to discover governance through Cactus/Tally when no suitable capability exists.
+- [ ] Observe the agent call `capability_create` with bounded source and tests.
+- [ ] Verify Fabric builds/tests the image and the smoke invocation produces a useful result.
+- [ ] Verify a run-local World becomes active and exposes the new alias.
+- [ ] Invoke the extension again through `capability_invoke` or a newly pinned AgentRun.
+- [ ] Confirm the parent installation World and prior AgentRuns remain unchanged and rollback remains pointer-only.
+- [ ] Run the complete Qwatch baseline and document exact live receipts.
+
+## Non-goals and authority boundary
+
+- No transaction signing, broadcasting, treasury action, protocol mutation, or upstream repository write.
+- No Core/Fabric socket, database credential, backup credential, or host filesystem access for generated code.
+- No automatic installation-scope promotion of generated code in M18; generated extensions are run-local.
+- No claim that passing generated tests proves semantic correctness. The agent must return limitations, and independent replay/adversarial promotion remains required before broader scope.
