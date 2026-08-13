@@ -9,7 +9,7 @@
     "typecheck": "tsc -b --pretty false",
     "test": "npm run test:baseline",
     "test:baseline": "npm run build && npm run test:migration-baseline && npm --prefix core-plane test && npm --prefix agent-api test && npm --prefix dao-orchestrator test && npm --prefix repo-runner test && npm --prefix fabric-gateway test && node scripts/validate-fabric-compose.mjs && node scripts/validate-bootstrap-compose.mjs && node scripts/validate-production-compose.mjs && docker compose config --quiet",
-    "test:migration-baseline": "node --test test/source-baseline.test.mjs test/data-baseline.test.mjs test/legacy-convex-importer.test.mjs test/legacy-files-resources.test.mjs test/shadow-projection.test.mjs",
+    "test:migration-baseline": "node --test test/source-baseline.test.mjs test/data-baseline.test.mjs test/legacy-convex-importer.test.mjs test/legacy-files-resources.test.mjs test/shadow-projection.test.mjs test/system-repair-policy.test.mjs",
     "test:source-baseline": "node --test test/source-baseline.test.mjs",
     "docs:dev": "npm run dev --prefix docs-site",
     "docs:build": "npm run build --prefix docs-site",

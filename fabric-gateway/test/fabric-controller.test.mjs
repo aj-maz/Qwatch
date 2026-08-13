@@ -14,6 +14,7 @@ class FakeDocker {
 
   async info() { return { ID: "fabric-daemon-fixture", Name: "fabric", ServerVersion: "28.0.0", DockerRootDir: "/home/rootless/.local/share/docker", SecurityOptions: ["name=rootless", "name=seccomp"], Containers: this.containers.size, Images: this.builds.length }; }
   async buildImage(input) { this.builds.push(input); return { image: input.image, imageId: "sha256:fixture", steps: 2 }; }
+  async inspectImage() { return { Id: `sha256:fixture-${this.builds.length}` }; }
   async inspectNetwork(name) { return this.networks.get(name) ?? null; }
   async createNetwork(name, labels) { this.networks.set(name, { name, labels }); return { Id: `network-${name}` }; }
   async removeNetwork(name) { this.networks.delete(name); return {}; }
@@ -91,5 +92,9 @@ test("materializes the protected repository runner with gateway-only ingress", a
   assert.equal(config.HostConfig.PidsLimit, 256);
   assert(config.Env.some((entry) => entry.startsWith("RUNNER_TOKEN=")));
   assert.equal(config.Env.some((entry) => /CORE|RPC|DATABASE/.test(entry)), false);
+  await controller.buildImage({ image: "qwatch-fabric/repository-runner:v1", dockerfile: "FROM busybox\n" });
+  const updated = await controller.reconcileRepositoryRunner({ token: "runner-token-at-least-sixteen" });
+  assert.notEqual(updated.manifestHash, result.manifestHash);
+  assert.equal(docker.createdConfigs.length, 2);
   await assert.rejects(controller.reconcileRepositoryRunner({ image: "qwatch-fabric/other:v1", token: "runner-token-at-least-sixteen" }), /Invalid protected/);
 });

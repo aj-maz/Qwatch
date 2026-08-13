@@ -38,6 +38,17 @@ const rpcProviders = createRpcProviderRegistry({
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+async function requestSystemRepair({ runId, phase, error }) {
+  if (process.env.QWATCH_SYSTEM_REPAIR_ENABLED === "false") return;
+  const response = await fetch(`${process.env.AGENT_API_URL.replace(/\/$/, "")}/internal/system-repairs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-qwatch-internal-token": process.env.INTERNAL_AGENT_TOKEN },
+    body: JSON.stringify({ runId, phase, message: String(error?.message ?? error).slice(0, 4_000), stack: String(error?.stack ?? "").slice(0, 8_000) }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`System repair request returned ${response.status}`);
+}
+
 async function mirrorRunDocuments(runId, label) {
   const details = await convex.query(api.daoRuns.get, { runId });
   if (!details) return;
@@ -450,6 +461,7 @@ async function processRun(run) {
       error: error.message || "DAO analysis failed",
       now: Date.now(),
     });
+    if (currentPhase) await requestSystemRepair({ runId: run._id, phase: currentPhase, error }).catch((repairError) => console.error("Could not request system repair", repairError));
   } finally {
     clearInterval(heartbeat);
     activeRunIds.delete(run._id);

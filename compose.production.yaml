@@ -33,6 +33,7 @@ services:
       - codex-home:/codex-home
       - repo-work:/dao-workspaces:ro
       - analysis-data:/dao-analysis:ro
+      - repair-work:/qwatch-repairs
     depends_on: !override
       convex-backend:
         condition: service_healthy

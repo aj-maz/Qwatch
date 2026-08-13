@@ -7,9 +7,18 @@ import {
   codexLaunchArgs,
   DAO_INTERNET_RESEARCH_POLICY,
   dynamicToolSpecs,
+  agentTaskWorkspace,
   recoverableThreadErrorKind,
   runWithThreadRecovery,
 } from "../src/codex-app-server.mjs";
+
+test("grants isolated write authority only below the repair root and within explicit paths", () => {
+  assert.deepEqual(agentTaskWorkspace({ workspaceMode: "isolated-read", workspacePath: "/qwatch-repairs/repair-1" }), { cwd: "/qwatch-repairs/repair-1", sandbox: "read-only", writeScope: [] });
+  assert.deepEqual(agentTaskWorkspace({ workspaceMode: "isolated-proposal", workspacePath: "/qwatch-repairs/repair-1", writeScope: ["repo-runner/src"] }), { cwd: "/qwatch-repairs/repair-1", sandbox: "read-only", writeScope: ["repo-runner/src"] });
+  assert.deepEqual(agentTaskWorkspace({ workspaceMode: "isolated-write", workspacePath: "/qwatch-repairs/repair-1", writeScope: ["repo-runner/src", "repo-runner/test"] }), { cwd: "/qwatch-repairs/repair-1", sandbox: "workspace-write", writeScope: ["repo-runner/src", "repo-runner/test"] });
+  assert.throws(() => agentTaskWorkspace({ workspaceMode: "isolated-write", workspacePath: "/workspace", writeScope: ["repo-runner/src"] }), /outside the repair root/);
+  assert.throws(() => agentTaskWorkspace({ workspaceMode: "isolated-write", workspacePath: "/qwatch-repairs/repair-1", writeScope: ["../escape"] }), /bounded relative write scope/);
+});
 
 test("captures bounded tool lineage without arguments, results, or command output", () => {
   assert.deepEqual(agentToolLineage([

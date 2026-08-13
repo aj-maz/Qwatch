@@ -14,8 +14,8 @@ test("materializes all Section 15 agent profiles as immutable catalog versions",
     const store = await FilePreservationStore.open(root);
     const first = await bootstrapAgentProfiles(store);
     const second = await bootstrapAgentProfiles(store);
-    assert.equal(first.length, 13);
-    assert.equal(second.length, 13);
+    assert.equal(first.length, 14);
+    assert.equal(second.length, 14);
     assert.deepEqual(first.map((record) => `${record.id}@${record.version}`), DEFAULT_AGENT_PROFILES.map((profile) => `${profile.id}@${profile.version}`));
     const rootProfile = await store.getCatalogVersion("agent-profile", "qwatch.agent.root-investigator", "1");
     assert.equal(rootProfile.metadata.modelTier, "sol");
@@ -23,6 +23,9 @@ test("materializes all Section 15 agent profiles as immutable catalog versions",
     const manifest = JSON.parse((await store.getObject(rootProfile.manifestObjectId)).bytes.toString("utf8"));
     assert.equal(manifest.promptBinding, "CodexAppServer.chat");
     assert.equal(manifest.preservesLegacyPrompt, true);
+    const maintainer = await store.getCatalogVersion("agent-profile", "qwatch.agent.system-maintainer", "1");
+    assert.equal(maintainer.metadata.modelTier, "sol");
+    assert.equal(maintainer.metadata.lifetime, "ephemeral-fresh-context");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

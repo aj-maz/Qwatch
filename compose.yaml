@@ -123,6 +123,10 @@ services:
       CORE_SHADOW_URL: http://world-router:4400/internal/core/shadow-mutations
       CORE_AGENT_RUN_URL: http://world-router:4400/internal/core/agent-runs
       CORE_MIRROR_TOKEN: qwatch-local-core-mirror
+      QWATCH_CORE_URL: http://world-router:4400
+      QWATCH_SOURCE_ROOT: /qwatch-source
+      QWATCH_REPAIR_ROOT: /qwatch-repairs
+      QWATCH_SYSTEM_REPAIR_ENABLED: "${QWATCH_SYSTEM_REPAIR_ENABLED:-true}"
       QWATCH_CONTEXT_TURN_LIMIT: "${QWATCH_CONTEXT_TURN_LIMIT:-8}"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       PORT: "4500"
@@ -152,6 +156,7 @@ services:
       - codex-home:/codex-home
       - repo-work:/dao-workspaces:ro
       - analysis-data:/dao-analysis:ro
+      - repair-work:/qwatch-repairs
 
   world-router:
     build:
@@ -320,6 +325,7 @@ services:
       RPC_URLS_JSON: "${RPC_URLS_JSON:-{}}"
       RPC_DISCOVERY_ENABLED: "${RPC_DISCOVERY_ENABLED:-true}"
       MAX_CONCURRENT_RUNS: "${MAX_CONCURRENT_RUNS:-4}"
+      QWATCH_SYSTEM_REPAIR_ENABLED: "${QWATCH_SYSTEM_REPAIR_ENABLED:-true}"
       PORT: "4700"
     depends_on:
       convex-backend:
@@ -409,6 +415,7 @@ volumes:
   analysis-data:
   repo-work:
   fabric-daemon-data:
+  repair-work:
 
 networks:
   repo-runner-net:

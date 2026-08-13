@@ -47,7 +47,7 @@ export function validateAgentTask(input) {
   const reasoningEffort = input.reasoningEffort ?? profile.defaultEffort;
   if (!profile.supportedEfforts.includes(reasoningEffort)) throw new Error(`${input.profileVersion} does not permit ${reasoningEffort} effort`);
   const workspaceMode = input.workspaceMode ?? "read-only";
-  if (!["read-only", "isolated-write"].includes(workspaceMode)) throw new Error("Invalid AgentTask workspaceMode");
+  if (!["read-only", "isolated-read", "isolated-proposal", "isolated-write"].includes(workspaceMode)) throw new Error("Invalid AgentTask workspaceMode");
   return {
     ...input,
     objective: input.objective.trim(),
@@ -144,6 +144,20 @@ export class AgentBroker extends EventEmitter {
     this.#tasks.set(taskId, state);
     const args = { ...task, profile: task.profile, parentAgentRunId: task.parentAgentRunId, rootAgentRunId: task.rootAgentRunId, correlationId: task.correlationId ?? taskId, runId: task.runId ?? null };
     state.promise = this.#run("agentTask", args, { taskKind: `delegated:${task.profile.id}`, profileVersion: `${task.profile.id}@${task.profile.version}` }, { agentRunId, selection, onTelemetry: (telemetry) => { state.telemetry = telemetry; state.status = "running"; } })
+      .then((output) => (state.result = { taskId, agentRunId, status: "completed", output }))
+      .catch((error) => (state.result = { taskId, agentRunId, status: /interrupted/i.test(error.message) ? "interrupted" : "failed", error: safeError(error) }));
+    return { taskId, agentRunId, status: state.status, profileVersion: `${task.profile.id}@${task.profile.version}`, ...selection };
+  }
+
+  async spawnRoot(rawTask) {
+    const task = validateAgentTask({ ...rawTask, parentAgentRunId: "root-bootstrap", rootAgentRunId: "root-bootstrap" });
+    const selection = resolveAgentModel(this.#models, { tier: task.profile.modelTier, effort: task.reasoningEffort });
+    const taskId = `agent-task-${randomUUID()}`;
+    const agentRunId = `agent-run-${randomUUID()}`;
+    const state = { taskId, agentRunId, status: "starting", task, telemetry: null, result: null };
+    this.#tasks.set(taskId, state);
+    const args = { ...task, parentAgentRunId: null, rootAgentRunId: agentRunId, correlationId: task.correlationId ?? taskId, runId: task.runId ?? null };
+    state.promise = this.#run("agentTask", args, { taskKind: `root:${task.profile.id}`, profileVersion: `${task.profile.id}@${task.profile.version}` }, { agentRunId, selection, onTelemetry: (telemetry) => { state.telemetry = telemetry; state.status = "running"; } })
       .then((output) => (state.result = { taskId, agentRunId, status: "completed", output }))
       .catch((error) => (state.result = { taskId, agentRunId, status: /interrupted/i.test(error.message) ? "interrupted" : "failed", error: safeError(error) }));
     return { taskId, agentRunId, status: state.status, profileVersion: `${task.profile.id}@${task.profile.version}`, ...selection };

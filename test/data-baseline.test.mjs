@@ -108,11 +108,13 @@ test("produces a dry live plan with all named volumes and secret/quiescence safe
     "fabric-daemon-data",
     "node-modules",
     "postgres-data",
+    "repair-work",
     "repo-work",
   ]);
   assert(plan.volumes.find((volume) => volume.name === "postgres-data").requiresQuiescedCopy);
   assert(plan.volumes.find((volume) => volume.name === "core-postgres-data").requiresQuiescedCopy);
   assert(plan.volumes.find((volume) => volume.name === "fabric-daemon-data").requiresQuiescedCopy);
+  assert(plan.volumes.find((volume) => volume.name === "repair-work").requiresQuiescedCopy);
   assert(plan.volumes.find((volume) => volume.name === "core-objects").containsSecrets);
   assert(plan.volumes.find((volume) => volume.name === "codex-home").containsSecrets);
 });

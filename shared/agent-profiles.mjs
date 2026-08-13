@@ -12,6 +12,7 @@ export const DEFAULT_AGENT_PROFILES = [
   { id: "qwatch.agent.integration-reviewer", version: "1", modelTier: "terra", defaultEffort: "high", supportedEfforts: ["high"], lifetime: "ephemeral", purpose: "Verify lineage, data correctness, integration, and deployment." },
   { id: "qwatch.agent.adversarial-reviewer", version: "1", modelTier: "sol", defaultEffort: "xhigh", supportedEfforts: ["xhigh"], lifetime: "ephemeral-fresh-context", purpose: "Attempt to falsify semantic and security conclusions." },
   { id: "qwatch.agent.world-architect", version: "1", modelTier: "sol", defaultEffort: "high", supportedEfforts: ["high", "xhigh"], lifetime: "ephemeral", purpose: "Compose broad successor Worlds or cognitive-router changes." },
+  { id: "qwatch.agent.system-maintainer", version: "1", modelTier: "sol", defaultEffort: "medium", supportedEfforts: ["medium", "high"], lifetime: "ephemeral-fresh-context", purpose: "Diagnose Qwatch implementation failures and construct bounded, testable repairs in isolated workspaces." },
 ];
 
 export const DEFAULT_AGENT_PROFILE_BY_VERSION = new Map(DEFAULT_AGENT_PROFILES.map((profile) => [`${profile.id}@${profile.version}`, profile]));

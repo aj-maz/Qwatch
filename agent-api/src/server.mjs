@@ -18,6 +18,7 @@ import {
   validateSchemaValue,
 } from "./dashboard-dsl.mjs";
 import { discoverGithubOrganization } from "./github-organization.mjs";
+import { SystemRepairController } from "./system-repair.mjs";
 import { postCoreShadowDocuments } from "./core-shadow.mjs";
 import {
   agentRpcMessage,
@@ -36,13 +37,16 @@ const toolGatewayUrl = process.env.QWATCH_TOOL_GATEWAY_URL;
 const toolGatewayToken = process.env.QWATCH_TOOL_GATEWAY_TOKEN;
 const coreShadowUrl = process.env.CORE_SHADOW_URL;
 const coreShadowToken = process.env.CORE_MIRROR_TOKEN;
+const systemRepairEnabled = process.env.QWATCH_SYSTEM_REPAIR_ENABLED !== "false";
 
 if (!convexUrl || !daoServiceToken || !internalAgentToken || !toolGatewayUrl || !toolGatewayToken) {
   throw new Error("CONVEX_URL, DAO_SERVICE_TOKEN, INTERNAL_AGENT_TOKEN, QWATCH_TOOL_GATEWAY_URL, and QWATCH_TOOL_GATEWAY_TOKEN are required");
 }
+if (systemRepairEnabled && (!process.env.QWATCH_CORE_URL || !coreShadowToken)) throw new Error("QWATCH_CORE_URL and CORE_MIRROR_TOKEN are required when system repair is enabled");
 
 const convex = new ConvexHttpClient(convexUrl);
 const codex = new AgentBroker();
+const systemRepairs = new SystemRepairController({ broker: codex, convex, api, daoServiceToken, coreUrl: process.env.QWATCH_CORE_URL, coreToken: coreShadowToken });
 let activeLoginId = null;
 
 function requestCorrelation(request) {
@@ -1086,6 +1090,19 @@ const server = createServer(async (request, response) => {
       });
       await mirrorRun(request, graphRebuildMatch[1], "graph-rebuild-queued");
       sendJson(response, 202, { queued: true });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/internal/system-repairs") {
+      requireInternalAgent(request);
+      if (!systemRepairEnabled) throw new HttpError(503, "System repair is disabled");
+      await requireAccount();
+      const body = await readJson(request, 16_384);
+      if (typeof body.runId !== "string" || typeof body.phase !== "string" || typeof body.message !== "string") throw new HttpError(400, "Invalid system repair request");
+      void systemRepairs.request({ runId: body.runId, phase: body.phase, message: body.message, stack: typeof body.stack === "string" ? body.stack : "" })
+        .then((result) => console.log("System repair finished", { runId: body.runId, ...result }))
+        .catch((error) => console.error("System repair controller failed", error));
+      sendJson(response, 202, { accepted: true, runId: body.runId });
       return;
     }
 

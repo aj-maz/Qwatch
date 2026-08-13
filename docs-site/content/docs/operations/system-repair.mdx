@@ -1,0 +1,72 @@
+---
+title: System repair
+description: Follow the bounded loop that lets Qwatch repair registered internal components without giving the model production authority.
+---
+
+Qwatch can repair a recognized defect in one of its own registered runtime components. Today the concrete adapter covers the repository runner. The architecture is extensible, but new component adapters must declare their writable paths, deterministic test command, deployment inputs, and earliest affected pipeline phase.
+
+## The loop
+
+<ArchitectureDiagram
+  caption="The maintainer creates a candidate; deterministic controllers retain every consequential authority."
+  chart={`sequenceDiagram
+    participant O as "Orchestrator"
+    participant C as "Repair controller"
+    participant M as "System maintainer"
+    participant R as "Independent reviewer"
+    participant F as "Core → Fabric"
+    participant D as "Durable run state"
+    O->>D: Persist required-phase failure
+    O->>C: Submit bounded failure evidence
+    C->>D: Atomically admit signature + attempt
+    C->>M: Exact source evidence + patch scope
+    M-->>C: Diagnosis + unified-diff candidate
+    C->>C: Apply + validate paths, files, size, tests
+    C->>R: Read-only candidate review
+    R-->>C: Approve or reject with basis
+    C->>F: Authenticated build + reconcile
+    F-->>C: Image, deployment, World evidence
+    C->>D: Invalidate affected checkpoint suffix
+    D-->>O: Queue the original run`}
+/>
+
+## What the maintainer may do
+
+- reason over an exact, bounded source-evidence packet from the Qwatch source revision;
+- propose a unified Git diff touching only registered component paths;
+- explain the root cause and identify a focused regression;
+- report that source is already repaired when the observed container is stale.
+
+The isolated maintainer and reviewer receive no shell authority, World tools, Core token, Convex token, Fabric token, runner token, RPC provider, or live web search. Their candidate cannot apply or deploy itself. The controller applies the proposed diff to a disposable clone, stages every output so untracked files are visible, rejects paths outside the declared scope, rejects symbolic links and non-regular files, caps the file/line budget, and reruns the registered tests independently.
+
+## Checkpoint repair
+
+A deployment does not simply retry the failed assembly step. The component adapter declares the earliest phase whose output may be poisoned. Repository commit corruption begins at intake, so Qwatch resets intake and all seven dependent phases, clears derived run fields, preserves old events and artifacts, increments the attempt, and queues the same run.
+
+<Callout type="info" title="Old evidence is not deleted">
+  Resetting a checkpoint changes which outputs may be reused. Historical artifacts and repair lifecycle events remain available for audit.
+</Callout>
+
+## Attempt and authority bounds
+
+Equivalent failures are normalized into one SHA-256 signature that also identifies the repair-strategy revision. Convex atomically rejects a second in-flight repair and stops after two completed attempts for the same failure and strategy. A later software release may introduce a new strategy without inheriting a poisoned budget from the old executor. Unclassified failures remain failed. Set `QWATCH_SYSTEM_REPAIR_ENABLED=false` to disable automatic repair requests.
+
+Runtime repair updates an already-authorized protected component. It does not permanently rewrite the Git checkout, add a database, grant credentials, activate an arbitrary World, or authorize external side effects. Installation-wide source promotion remains a separate reviewed software release.
+
+## What to observe
+
+Run events show:
+
+1. `System repair started` with the signature, component, phase, and attempt;
+2. either `System repair failed` with a bounded error classification, or `System repair candidate tested and deployed` with builder/reviewer AgentRun IDs and deployment evidence;
+3. the checkpoint invalidation and queued-resume event;
+4. the normal phase events from the new attempt.
+
+## Source trail
+
+- `agent-api/src/system-repair.mjs` — registered components and repair controller.
+- `agent-api/src/codex-app-server.mjs` — isolated workspace and tool/web denial.
+- `convex/daoRuns.ts` — atomic admission, lifecycle events, checkpoint invalidation, and resume.
+- `fabric-gateway/src/fabric-controller.mjs` — immutable image identity and protected reconciliation.
+- `shared/system-repair-policy.mjs` — stable failure signatures.
+- `docs/implementation-reports/M14B-autonomous-system-repair.md` — milestone evidence.

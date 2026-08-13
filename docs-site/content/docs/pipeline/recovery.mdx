@@ -52,9 +52,11 @@ This is stronger than “last writer wins”: an old worker cannot publish after
 - Timelock/permission event replay may be incomplete within declared bounds.
 - Public RPC discovery failure warns and lets resolution represent the missing provider.
 
-## What is not self-healing today
+## Bounded implementation repair
 
-The current workflow does not generically diagnose every infrastructure error, design a new capability, deploy it, and retry until a solution appears. The missing Fabric runner incident is a concrete example: intake failed; an operator repaired/redeployed the dependency and explicitly retried the run. Clean bootstrap now prevents that specific failure class.
+The compatibility workflow can now classify a known internal implementation defect, ask a fresh system-maintainer AgentRun to diagnose and patch a private clone, run a deterministic component suite, obtain an independent review, deploy through Core and Fabric, invalidate the affected checkpoint suffix, and queue the original run. The model never owns deployment credentials or the resume mutation.
+
+This is deliberately narrower than “repair anything forever.” External provider failures, invalid user evidence, authorization decisions, unclassified infrastructure faults, and defects outside a registered component remain normal failures. A matching failure signature is deduplicated atomically and receives at most two repair attempts.
 
 The native state model supports `waiting_input`, but the compatibility eight-phase recipe does not currently pause a phase mid-run to ask an administrator for arbitrary missing evidence. Dashboard input requests are a separate post-analysis product mechanism.
 
@@ -68,4 +70,5 @@ The native state model supports `waiting_input`, but the compatibility eight-pha
 - `convex/daoRuns.ts` — claim, heartbeat, fail, retry, and cancel mutations.
 - `core-plane/src/scheduler.mjs` — stale-first attempts and publication fencing.
 - `core-plane/src/run-engine.mjs` — native state-transition invariants.
+- `agent-api/src/system-repair.mjs` — repair classification, isolated AgentRuns, evidence gates, and promotion controller.
 - `docs/run-engine-operations.md` — exact retry/cancellation policy.

@@ -18,4 +18,5 @@ test("deduplicates equivalent failures while ignoring volatile IDs and hashes", 
   const first = repairFailureSignature({ component: "repo-runner", phase: "assembly", message: `run abcdefghijklmnopqrstuvwxyz failed at ${"a".repeat(40)} after 123ms` });
   const second = repairFailureSignature({ component: "repo-runner", phase: "assembly", message: `run zyxwvutsrqponmlkjihgfedcba failed at ${"b".repeat(40)} after 999ms` });
   assert.equal(first, second);
+  assert.notEqual(first, repairFailureSignature({ component: "repo-runner", phase: "assembly", strategyVersion: "2", message: `run zyxwvutsrqponmlkjihgfedcba failed at ${"b".repeat(40)} after 999ms` }));
 });

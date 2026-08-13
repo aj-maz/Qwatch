@@ -135,6 +135,21 @@ test("launches typed Luna, Terra, and Sol children with explicit efforts", async
   assert.deepEqual(updates.filter((update) => update.action === "start").map((update) => update.parentAgentRunId), ["root-run", "root-run", "root-run"]);
 });
 
+test("starts a system maintainer as a root AgentRun without a fabricated parent", async () => {
+  const runtime = new FakeRuntime();
+  const updates = [];
+  const broker = new AgentBroker({ runtime, publisher: async (update) => { updates.push(structuredClone(update)); return {}; } });
+  await broker.start();
+  const root = await broker.spawnRoot({ profileVersion: "qwatch.agent.system-maintainer@1", objective: "Repair the fixture", runId: "run-fixture", workspaceMode: "isolated-write", workspacePath: "/qwatch-repairs/repair-fixture", writeScope: ["repo-runner/src"] });
+  const result = await broker.await(root.taskId);
+  assert.equal(result.status, "completed");
+  const start = updates.find((update) => update.action === "start");
+  assert.equal(start.agentRunId, root.agentRunId);
+  assert.equal(start.parentAgentRunId, null);
+  assert.equal(start.rootAgentRunId, root.agentRunId);
+  assert.equal(start.profileVersion, "qwatch.agent.system-maintainer@1");
+});
+
 test("validates tasks and delivers message, steer, and interrupt to an active child", async () => {
   assert.throws(() => validateAgentTask({ parentAgentRunId: "root", rootAgentRunId: "root", profileVersion: "missing@1", objective: "x" }), /Unknown AgentTask profile/);
   assert.throws(() => validateAgentTask({ parentAgentRunId: "root", rootAgentRunId: "root", profileVersion: "qwatch.agent.replay-worker@1", objective: "x", reasoningEffort: "high" }), /does not permit high/);

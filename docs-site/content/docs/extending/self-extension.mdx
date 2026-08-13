@@ -3,7 +3,7 @@ title: Self-extension
 description: Understand the proven run-local extension primitive and the safety gates between generating code and trusting it.
 ---
 
-Qwatch can prove the core mechanics of creating and immediately using a new capability inside one run. It cannot yet decide, implement, validate, and promote arbitrary production capabilities during every ordinary DAO analysis.
+Qwatch has two different extension loops: run-local capability creation and bounded repair of registered Qwatch components. It still cannot silently promote arbitrary new production capabilities during every ordinary DAO analysis.
 
 ## What exists today
 
@@ -44,6 +44,8 @@ An executable capability alone is not enough. The agent needs a coherent catalog
 - promoting a run-local result to the installation World;
 - rolling out a production deployment without operator policy.
 
+System repair is a deliberately smaller exception: a registered internal component may be patched in a disposable clone, tested, independently reviewed, and redeployed through its existing protected Fabric interface. That repairs an already-authorized capability; it does not grant a new database, network service, credential, or global tool.
+
 These are product and trust decisions, not missing syntax. The architecture provides the records and isolation needed to implement them without giving the model silent permanent authority.
 
 ## Safe future loop
@@ -56,3 +58,4 @@ A generalized builder should propose a contract, build only in Fabric, run adver
 - `core-plane/test/m12-completion.test.mjs` — immediate child-AgentRun invocation proof.
 - `core-plane/src/runtime-seal.mjs` — completion requirement for run-local self-extension.
 - `docs/implementation-reports/M12-runtime-seal-completion.md` — milestone evidence and scope.
+- `agent-api/src/system-repair.mjs` — current registered-component repair controller.

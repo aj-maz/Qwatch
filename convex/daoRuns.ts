@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 // The policy is shared with the host-side repair controller tests.
 // @ts-ignore JavaScript module intentionally has no generated Convex types.
-import { repairCheckpointPolicy } from "../shared/system-repair-policy.mjs";
+import { repairCheckpointPolicy } from "../shared/checkpoint-repair-policy.mjs";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -1013,6 +1013,44 @@ export const recordSystemRepair = mutation({
     const run = await ctx.db.get(args.runId);
     if (!run) throw new Error("Unknown repair run");
     await appendEvent(ctx, run, { kind: args.kind, phase: run.currentPhase, message: args.message, payload: { repairId: args.repairId, ...(args.payload ?? {}) }, now: args.now });
+  },
+});
+
+export const beginSystemRepair = mutation({
+  args: {
+    token: v.string(),
+    runId: v.id("daoRuns"),
+    repairId: v.string(),
+    failureSignature: v.string(),
+    strategyVersion: v.string(),
+    component: v.string(),
+    fromPhase: phaseName,
+    attemptLimit: v.number(),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.status !== "failed") throw new Error("System repair requires a persisted failed run");
+    const events = await ctx.db.query("runEvents").withIndex("by_run", (q) => q.eq("runId", args.runId)).collect();
+    const starts = events.filter((event) => event.message === "System repair started" && event.payload?.failureSignature === args.failureSignature);
+    const latest = starts.at(-1);
+    if (latest) {
+      const latestRepairId = latest.payload?.repairId;
+      const terminal = events.some((event) => event.payload?.repairId === latestRepairId && ["System repair failed", "System repair candidate tested and deployed"].includes(event.message));
+      if (!terminal) return { accepted: false, reason: "matching repair is already in progress", attempts: starts.length };
+    }
+    if (!Number.isSafeInteger(args.attemptLimit) || args.attemptLimit < 1 || starts.length >= args.attemptLimit) {
+      return { accepted: false, reason: "repair attempt limit reached", attempts: starts.length };
+    }
+    await appendEvent(ctx, run, {
+      kind: "info",
+      phase: run.currentPhase,
+      message: "System repair started",
+      payload: { repairId: args.repairId, failureSignature: args.failureSignature, strategyVersion: args.strategyVersion, component: args.component, fromPhase: args.fromPhase, attempt: starts.length + 1 },
+      now: args.now,
+    });
+    return { accepted: true, attempts: starts.length + 1 };
   },
 });
 

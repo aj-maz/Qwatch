@@ -198,8 +198,10 @@ export class FabricController {
     if (!await this.docker.inspectNetwork(networkName)) await this.docker.createNetwork(networkName, labels);
     const volumeName = "qwatch-fabric-repository-runner-work";
     if (!await this.docker.inspectVolume(volumeName)) await this.docker.createVolume(volumeName, { ...labels, "qwatch.fabric.volume": "work" });
+    const imageMetadata = await this.docker.inspectImage(image);
+    if (!imageMetadata?.Id) throw new Error("Protected repository-runner image is missing an immutable image ID");
     const limits = { memoryMiB: 2048, cpuMillis: 2000, pids: 256 };
-    const desired = canonical({ project, service, image, tokenHash: sha256(token), publishedPort, limits, volumeName });
+    const desired = canonical({ project, service, image, imageId: imageMetadata.Id, tokenHash: sha256(token), publishedPort, limits, volumeName });
     const manifestHash = sha256(JSON.stringify(desired));
     const name = containerName(project, service);
     const existing = await this.docker.inspectContainer(name);
@@ -228,7 +230,7 @@ export class FabricController {
       container = { Id: created.Id, State: { Running: false } };
     }
     if (!container.State?.Running) await this.docker.startContainer(container.Id ?? name);
-    return { project, service, containerName: name, image, manifestHash, limits, gateway: { kind: "fabric-control-only", port: publishedPort }, volume: volumeName, state: "running" };
+    return { project, service, containerName: name, image, imageId: imageMetadata.Id, manifestHash, limits, gateway: { kind: "fabric-control-only", port: publishedPort }, volume: volumeName, state: "running" };
   }
 
   async inspectStack({ project }) {

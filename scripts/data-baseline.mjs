@@ -338,7 +338,7 @@ export function createLiveCapturePlan({ repositoryRoot = DEFAULT_REPOSITORY_ROOT
         composeVolume,
         destination,
         sourceMountMode: "read_only",
-        requiresQuiescedCopy: ["analysis-data", "codex-home", "convex-data", "core-objects", "core-postgres-data", "fabric-daemon-data", "postgres-data", "repo-work"].includes(name),
+        requiresQuiescedCopy: ["analysis-data", "codex-home", "convex-data", "core-objects", "core-postgres-data", "fabric-daemon-data", "postgres-data", "repair-work", "repo-work"].includes(name),
         containsSecrets: ["convex-config", "codex-home", "core-objects"].includes(name),
         rebuildable: name === "node-modules",
         copyCommandTemplate: [
