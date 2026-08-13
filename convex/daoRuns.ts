@@ -1,6 +1,9 @@
 import { v } from "convex/values";
 
 import { internalMutation, mutation, query } from "./_generated/server";
+// The policy is shared with the host-side repair controller tests.
+// @ts-ignore JavaScript module intentionally has no generated Convex types.
+import { repairCheckpointPolicy } from "../shared/system-repair-policy.mjs";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -992,6 +995,76 @@ export const retry = mutation({
       updatedAt: now,
     });
     await appendEvent(ctx, run, { kind: "info", message: "Analysis run queued for retry", now });
+  },
+});
+
+export const recordSystemRepair = mutation({
+  args: {
+    token: v.string(),
+    runId: v.id("daoRuns"),
+    repairId: v.string(),
+    kind: eventKind,
+    message: v.string(),
+    payload: v.optional(v.any()),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const run = await ctx.db.get(args.runId);
+    if (!run) throw new Error("Unknown repair run");
+    await appendEvent(ctx, run, { kind: args.kind, phase: run.currentPhase, message: args.message, payload: { repairId: args.repairId, ...(args.payload ?? {}) }, now: args.now });
+  },
+});
+
+export const resumeAfterSystemRepair = mutation({
+  args: {
+    token: v.string(),
+    runId: v.id("daoRuns"),
+    repairId: v.string(),
+    fromPhase: phaseName,
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    requireServiceToken(args.token);
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.status !== "failed") throw new Error("System repair can resume only a failed run");
+    const policy = repairCheckpointPolicy(args.fromPhase);
+    const phases = await ctx.db.query("runPhases").withIndex("by_run", (q) => q.eq("runId", args.runId)).collect();
+    for (const phase of phases) {
+      if (!policy.invalidatedPhases.includes(phase.name)) continue;
+      await ctx.db.patch(phase._id, {
+        status: "pending",
+        inputHash: undefined,
+        outputArtifactId: undefined,
+        error: undefined,
+        warnings: [],
+        startedAt: undefined,
+        completedAt: undefined,
+        updatedAt: args.now,
+      });
+    }
+    await ctx.db.patch(args.runId, {
+      status: "queued",
+      currentPhase: args.fromPhase,
+      completedPhases: run.completedPhases.filter((phase: string) => policy.retainedPhases.includes(phase)),
+      progress: policy.progress,
+      error: undefined,
+      inputRequest: undefined,
+      workerId: undefined,
+      leaseExpiresAt: undefined,
+      completedAt: undefined,
+      attempt: run.attempt + 1,
+      ...(args.fromPhase === "intake" ? { commitSha: undefined, chainIds: [], observedAtBlocks: undefined, executionPlan: undefined } : {}),
+      updatedAt: args.now,
+    });
+    await appendEvent(ctx, run, {
+      kind: "success",
+      phase: args.fromPhase,
+      message: `System repair ${args.repairId} deployed; invalidated ${policy.invalidatedPhases.join(", ")} and queued a new attempt`,
+      payload: { repairId: args.repairId, fromPhase: args.fromPhase, invalidatedPhases: policy.invalidatedPhases },
+      now: args.now,
+    });
+    return policy;
   },
 });
 

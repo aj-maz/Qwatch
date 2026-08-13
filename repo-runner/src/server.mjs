@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { chmod, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { spawn } from "node:child_process";
+
+import { activeChildren, command, killChildTree } from "./command.mjs";
 
 const port = Number(process.env.PORT ?? 4600);
 const runnerToken = process.env.RUNNER_TOKEN;
@@ -12,18 +13,9 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REPO_BYTES = 500 * 1024 * 1024;
 const MAX_FILES = 25_000;
 const ADDRESS_PATTERN = /0x[a-fA-F0-9]{40}/g;
-const activeChildren = new Set();
 const repositoryLocks = new Map();
 
 if (!runnerToken) throw new Error("RUNNER_TOKEN is required");
-
-function killChildTree(child) {
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch {
-    child.kill("SIGKILL");
-  }
-}
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
@@ -91,56 +83,6 @@ function validateRepoUrl(value) {
 
 function runDirectory(runId) {
   return path.join(analysisRoot, validateRunId(runId));
-}
-
-async function command(commandName, args, options = {}) {
-  return await new Promise((resolve, reject) => {
-    const child = spawn(commandName, args, {
-      cwd: options.cwd,
-      env: {
-        PATH: process.env.PATH,
-        HOME: "/tmp/qwatch-runner",
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_TERMINAL_PROMPT: "0",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: true,
-    });
-    activeChildren.add(child);
-    const stdout = [];
-    const stderr = [];
-    let outputSize = 0;
-    const maxOutput = options.maxOutput ?? 2 * 1024 * 1024;
-    const timeout = setTimeout(() => {
-      killChildTree(child);
-      reject(new Error(`${commandName} timed out`));
-    }, options.timeoutMs ?? 120_000);
-
-    const collect = (target) => (chunk) => {
-      outputSize += chunk.length;
-      if (outputSize > maxOutput) {
-        killChildTree(child);
-        return;
-      }
-      target.push(chunk);
-    };
-    child.stdout.on("data", collect(stdout));
-    child.stderr.on("data", collect(stderr));
-    child.on("error", reject);
-    child.on("exit", (code, signal) => {
-      activeChildren.delete(child);
-      clearTimeout(timeout);
-      const out = Buffer.concat(stdout).toString("utf8");
-      const err = Buffer.concat(stderr).toString("utf8");
-      if (outputSize > maxOutput) {
-        reject(new Error(`${commandName} produced too much output`));
-      } else if (!(options.allowedExitCodes ?? [0]).includes(code)) {
-        reject(new Error(`${commandName} failed (${signal ?? code}): ${err.slice(-2_000)}`));
-      } else {
-        resolve({ stdout: out, stderr: err });
-      }
-    });
-  });
 }
 
 async function forgeBuildWithExecutableRepair(repoRoot, compilerOverride = {}) {
@@ -385,6 +327,7 @@ async function ensureRepositoryEntryUnlocked(runId, repository) {
     }
   }
   const resolvedCommit = (await command("git", ["rev-parse", "HEAD"], { cwd: root })).stdout.trim();
+  if (!/^[0-9a-f]{40}$/i.test(resolvedCommit)) throw new Error(`Repository checkout did not resolve a full Git commit: ${repository.repoUrl}`);
   return { ...repository, root, commitSha: resolvedCommit };
 }
 

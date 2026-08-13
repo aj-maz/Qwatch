@@ -8,6 +8,7 @@ const input = {
   dockerfile: await read("repo-runner/Dockerfile"),
   files: [
     { path: "repo-runner/package.json", content: await read("repo-runner/package.json") },
+    { path: "repo-runner/src/command.mjs", content: await read("repo-runner/src/command.mjs") },
     { path: "repo-runner/src/server.mjs", content: await read("repo-runner/src/server.mjs") },
   ],
 };

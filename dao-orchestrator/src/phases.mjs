@@ -64,6 +64,7 @@ function factTablesForAgent(factTables) {
 
 export async function intake(context, run) {
   const runner = await context.callCapability("workspace_intake", { runId: run._id });
+  validateRepositoryProfilePins(runner.profile);
   const interpretation = await agentTask(
     context,
     run,
@@ -99,6 +100,17 @@ export async function intake(context, run) {
   run.chainIds = chainIds;
   run.warnings = warnings;
   return { value, artifact, warnings };
+}
+
+export function validateRepositoryProfilePins(profile) {
+  if (!profile || !Array.isArray(profile.repositories) || profile.repositories.length === 0) throw new Error("Repository intake returned no pinned repositories");
+  const invalid = profile.repositories.filter((repository) => !/^[0-9a-f]{40}$/i.test(repository?.repo?.commit ?? ""));
+  if (invalid.length) {
+    const workspaces = invalid.map((repository) => repository?.workspaceKey ?? "unknown").slice(0, 20).join(", ");
+    throw new Error(`Repository intake returned invalid commit pins for ${invalid.length} source(s): ${workspaces}`);
+  }
+  if (!/^[0-9a-f]{40}$/i.test(profile.repo?.commit ?? "")) throw new Error("Repository intake returned an invalid primary commit pin");
+  return true;
 }
 
 function validAgentCandidate(candidate, allowedPaths) {
