@@ -7,7 +7,7 @@ import test from "node:test";
 import { bootstrapLegacyWorld } from "../src/bootstrap-legacy-world.mjs";
 import { bootstrapToolCatalog, TOOL_GATEWAY_WORLD_ID } from "../src/bootstrap-tool-catalog.mjs";
 import { FilePreservationStore } from "../src/preservation-store.mjs";
-import { createFabricCapabilityAdapter, WorldToolGateway } from "../src/world-tool-gateway.mjs";
+import { createFabricCapabilityAdapter, createFabricExtensionCapabilityAdapter, WorldToolGateway } from "../src/world-tool-gateway.mjs";
 
 function attachPool(store, agentRuns) {
   const toolRuns = new Map();
@@ -98,4 +98,15 @@ test("Fabric adapter preserves the compatibility envelope and forwards exact nat
   assert.deepEqual(result.result, { project: "fixture" });
   assert.equal(requests[0].init.headers.authorization, "Bearer fixture-token");
   assert.deepEqual(requests[0].body.credentialScope, scope);
+});
+
+test("run-local extension adapter executes the World-pinned immutable digest", async () => {
+  const calls = [];
+  const adapter = createFabricExtensionCapabilityAdapter({ fabricClient: { async run(input) { calls.push(input); return { result: { contracts: [] } }; } } });
+  const digest = `sha256:${"e".repeat(64)}`;
+  const result = await adapter({ name: "ext_cactus_discover", arguments: { runId: "run_fixture" }, toolRunId: "tool-run-fixture", binding: { capabilityId: "qwatch.extension.cactus", version: "abc", operation: "invoke", networkPolicy: "egress" }, imageDigest: digest });
+  assert.equal(result.capability, "ext_cactus_discover");
+  assert.deepEqual(result.result, { contracts: [] });
+  assert.deepEqual(calls, [{ imageDigest: digest, arguments: { runId: "run_fixture" }, networkPolicy: "egress" }]);
+  await assert.rejects(adapter({ name: "bad", arguments: {}, toolRunId: "tool-run-bad", binding: { capabilityId: "qwatch.extension.bad", operation: "invoke" }, imageDigest: "latest" }), /Invalid run-local/);
 });

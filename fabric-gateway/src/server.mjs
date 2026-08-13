@@ -115,6 +115,14 @@ export function createFabricGatewayServer({ fabricController, gatewayToken, runn
         const result = await callRepositoryRunner({ baseUrl: runnerBaseUrl, token: runnerToken, path: input.path, body: input.body, fetchImpl });
         return send(response, result.status, result.value);
       }
+      if (request.method === "POST" && url.pathname === "/v1/protected/extensions/build") {
+        const input = await readJson(request);
+        return send(response, 200, await fabricController.buildExtension(input));
+      }
+      if (request.method === "POST" && url.pathname === "/v1/protected/extensions/run") {
+        const input = await readJson(request);
+        return send(response, 200, await fabricController.runExtension(input));
+      }
       if (request.method !== "POST" || url.pathname !== "/v1/tools/call") return send(response, 404, { error: "Not found" });
       const input = await readJson(request);
       if (typeof input.toolRunId !== "string" || !/^tool-run-[0-9a-f-]{36}$/i.test(input.toolRunId)) throw new Error("Invalid toolRunId");

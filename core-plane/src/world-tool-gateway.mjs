@@ -129,7 +129,7 @@ export class WorldToolGateway {
     const requested = await this.store.appendEvent({ eventType: "tool.run.requested", scope, worldRevisionId: world.worldRevisionId, actor: { kind: "agent-run", agentRunId: agentRun.agent_run_id }, correlationId: agentRun.correlation_id, payloadObjectId: requestObject.objectId, occurredAt: startedAt, recordedAt: startedAt, provenance: { gateway: "kernel.world-tool-gateway@1", toolRunId, capability: `${binding.capabilityId}@${binding.version}` } });
 
     try {
-      const result = await this.downstreamCall({ name, arguments: args, toolRunId, credentialScope, binding });
+      const result = await this.downstreamCall({ name, arguments: args, toolRunId, credentialScope, binding, imageDigest: world.imageDigests?.[binding.capabilityId] ?? null });
       if (!result || typeof result !== "object" || result.toolRunId !== toolRunId || result.capability !== name || result.status !== "completed") throw new Error("Legacy capability adapter returned an invalid envelope");
       const completedAt = new Date().toISOString();
       const resultObject = await this.store.putObject({ bytes: canonicalJson({ schemaVersion: "qwatch-tool-result-v1", envelope: result }), mediaType: "application/json", createdAt: completedAt, createdByRunId: agentRun.agent_run_id, provenance: { kind: "tool-run-result", toolRunId } });
@@ -166,5 +166,15 @@ export function createFabricCapabilityAdapter({ baseUrl, token, fetchImpl = fetc
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error ?? `Fabric Gateway returned ${response.status}`);
     return { toolRunId, capability: name, status: "completed", startedAt, completedAt: Date.now(), result: body.result };
+  };
+}
+
+export function createFabricExtensionCapabilityAdapter({ fabricClient }) {
+  if (!fabricClient) throw new Error("Protected Fabric extension client is required");
+  return async ({ name, arguments: args, toolRunId, binding, imageDigest }) => {
+    if (binding?.operation !== "invoke" || !/^qwatch\.extension\./.test(binding?.capabilityId ?? "") || !/^sha256:[0-9a-f]{64}$/.test(imageDigest ?? "")) throw new Error("Invalid run-local Fabric extension binding");
+    const startedAt = Date.now();
+    const response = await fabricClient.run({ imageDigest, arguments: args, networkPolicy: binding.networkPolicy ?? "none" });
+    return { toolRunId, capability: name, status: "completed", startedAt, completedAt: Date.now(), result: response.result };
   };
 }

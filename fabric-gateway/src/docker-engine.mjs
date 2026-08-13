@@ -128,6 +128,14 @@ export class DockerEngineClient {
     return await this.request("POST", `/containers/${encodeURIComponent(id)}/start`);
   }
 
+  async waitContainer(id, { timeoutMs = 120_000 } = {}) {
+    return await this.request("POST", `/containers/${encodeURIComponent(id)}/wait?condition=not-running`, { timeoutMs });
+  }
+
+  async containerLogs(id, { timeoutMs = 30_000 } = {}) {
+    return await this.request("GET", `/containers/${encodeURIComponent(id)}/logs?stdout=1&stderr=1&timestamps=0`, { timeoutMs, buffer: true });
+  }
+
   async removeContainer(id) {
     return await this.request("DELETE", `/containers/${encodeURIComponent(id)}?force=1&v=0`, { allowNotFound: true });
   }

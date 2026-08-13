@@ -1,6 +1,6 @@
 # Autonomous self-extension controller plan
 
-Status: M18A complete — M18B in progress
+Status: M18A–M18B complete — M18C in progress
 
 ## Failure exposed by Cactus governance discovery
 
@@ -39,12 +39,12 @@ The chat agent never receives Core credentials, Docker authority, host mounts, o
 
 ## M18B — Isolated executable extension runtime
 
-- [ ] Add one-shot Fabric image test and invocation with no mounts, no capabilities, no host namespaces, bounded resources/output/time, read-only root, and explicit network policy.
-- [ ] Add protected Core-to-Fabric build/test/run clients without exposing the daemon or gateway token to agents.
-- [ ] Generalize run-local extension publication from the echo fixture to a supplied bounded tool definition.
-- [ ] Route World-pinned extension aliases by immutable image digest.
-- [ ] Prove failed build/test/invocation leaves the run-local World pointer unchanged.
-- [ ] Write the M18B implementation report and commit the milestone.
+- [x] Add one-shot Fabric image test and invocation with no mounts, no capabilities, no host namespaces, bounded resources/output/time, read-only root, and explicit network policy.
+- [x] Add protected Core-to-Fabric build/test/run clients without exposing the daemon or gateway token to agents.
+- [x] Generalize run-local extension publication from the echo fixture to a supplied bounded tool definition.
+- [x] Route World-pinned extension aliases by immutable image digest.
+- [x] Prove failed build/test/invocation leaves the run-local World pointer unchanged.
+- [x] Write the M18B implementation report and commit the milestone.
 
 ## M18C — Root-agent create, activate, use, and retry
 

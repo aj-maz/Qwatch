@@ -88,3 +88,20 @@ test("reconciles and proxies only the protected repository runner interface", as
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("exposes extension build and run only through authenticated protected endpoints", async () => {
+  const calls = [];
+  const controller = {
+    async status() { return { ok: true }; },
+    async buildExtension(input) { calls.push(["build", input]); return { verified: true, imageDigest: `sha256:${"a".repeat(64)}` }; },
+    async runExtension(input) { calls.push(["run", input]); return { result: { ok: true } }; },
+  };
+  await withServer(controller, async (url) => {
+    const body = { extensionId: "qwatch.extension.fixture" };
+    assert.equal((await fetch(`${url}/v1/protected/extensions/build`, { method: "POST", body: JSON.stringify(body) })).status, 401);
+    const headers = { authorization: "Bearer fixture-token", "content-type": "application/json" };
+    assert.equal((await fetch(`${url}/v1/protected/extensions/build`, { method: "POST", headers, body: JSON.stringify(body) })).status, 200);
+    assert.equal((await fetch(`${url}/v1/protected/extensions/run`, { method: "POST", headers, body: JSON.stringify({ imageDigest: `sha256:${"a".repeat(64)}`, arguments: { runId: "run_fixture" } }) })).status, 200);
+  });
+  assert.deepEqual(calls.map(([kind]) => kind), ["build", "run"]);
+});

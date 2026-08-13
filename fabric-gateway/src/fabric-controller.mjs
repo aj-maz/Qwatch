@@ -1,8 +1,12 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$/;
 const IMAGE_PATTERN = /^[a-z0-9][a-z0-9._/-]{0,127}(?::[A-Za-z0-9._-]{1,31})?$/;
+const IMAGE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const EXTENSION_ID_PATTERN = /^qwatch\.extension\.[a-z0-9][a-z0-9._-]{2,80}$/;
 const MAX_CONTEXT_BYTES = 1024 * 1024;
+const MAX_EXTENSION_ARGUMENT_BYTES = 64 * 1024;
+const MAX_EXTENSION_OUTPUT_BYTES = 1024 * 1024;
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -98,6 +102,31 @@ function containerName(project, service) {
   return `qwatch-fabric-${project}-${service}`;
 }
 
+export function decodeDockerLogs(bytes, { maxBytes = MAX_EXTENSION_OUTPUT_BYTES } = {}) {
+  const buffer = Buffer.from(bytes ?? []);
+  const streams = { stdout: [], stderr: [] };
+  const sizes = { stdout: 0, stderr: 0 };
+  let offset = 0;
+  while (offset < buffer.length) {
+    if (buffer.length - offset < 8) throw new Error("Fabric container returned malformed multiplexed logs");
+    const stream = buffer[offset] === 2 ? "stderr" : buffer[offset] === 1 ? "stdout" : null;
+    const length = buffer.readUInt32BE(offset + 4);
+    offset += 8;
+    if (!stream || length > buffer.length - offset) throw new Error("Fabric container returned malformed multiplexed logs");
+    sizes[stream] += length;
+    if (sizes.stdout + sizes.stderr > maxBytes) throw new Error(`Fabric container output exceeds ${maxBytes} bytes`);
+    streams[stream].push(buffer.subarray(offset, offset + length));
+    offset += length;
+  }
+  return { stdout: Buffer.concat(streams.stdout).toString("utf8"), stderr: Buffer.concat(streams.stderr).toString("utf8"), stdoutBytes: sizes.stdout, stderrBytes: sizes.stderr };
+}
+
+function extensionImage(extensionId, requestHash) {
+  if (typeof extensionId !== "string" || !EXTENSION_ID_PATTERN.test(extensionId)) throw new Error("Invalid self-extension ID");
+  if (typeof requestHash !== "string" || !/^[0-9a-f]{64}$/.test(requestHash)) throw new Error("Invalid self-extension request hash");
+  return `qwatch-fabric/extensions/${extensionId.slice("qwatch.extension.".length)}:${requestHash.slice(0, 16)}`;
+}
+
 export class FabricController {
   constructor({ docker, expectedRoot = "/home/rootless/.local/share/docker" }) {
     this.docker = docker;
@@ -118,6 +147,82 @@ export class FabricController {
     const context = buildContextTar({ dockerfile, files });
     const result = await this.docker.buildImage({ image, context });
     return { ...result, contextHash: sha256(context), contextBytes: context.length };
+  }
+
+  async runOneShot({ imageDigest, command, environment = [], networkPolicy = "none", timeoutMs = 120_000 }) {
+    await this.status();
+    if (!IMAGE_DIGEST_PATTERN.test(imageDigest ?? "")) throw new Error("One-shot image must use an immutable sha256 digest");
+    if (!await this.docker.inspectImage(imageDigest)) throw new Error("One-shot image digest is missing from Fabric");
+    if (command !== undefined && (!Array.isArray(command) || command.length < 1 || command.length > 32 || command.some((entry) => typeof entry !== "string" || entry.length < 1 || entry.length > 500 || entry.includes("\0")))) throw new Error("One-shot command must be a bounded argument vector");
+    if (!Array.isArray(environment) || environment.length > 8 || environment.some((entry) => typeof entry !== "string" || entry.length > MAX_EXTENSION_ARGUMENT_BYTES + 64 || entry.includes("\0"))) throw new Error("One-shot environment is invalid");
+    if (!["none", "egress"].includes(networkPolicy)) throw new Error("One-shot network policy must be none or egress");
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) throw new Error("One-shot timeout must be 1000-120000 milliseconds");
+    const name = `qwatch-extension-${randomUUID()}`;
+    const created = await this.docker.createContainer(name, {
+      Image: imageDigest,
+      Cmd: command,
+      Env: environment,
+      AttachStdout: true,
+      AttachStderr: true,
+      Tty: false,
+      Labels: { "qwatch.fabric.managed": "true", "qwatch.fabric.protected-operation": "self-extension-one-shot" },
+      HostConfig: {
+        Memory: 512 * 1024 * 1024,
+        NanoCpus: 500 * 1_000_000,
+        PidsLimit: 64,
+        ReadonlyRootfs: true,
+        CapDrop: ["ALL"],
+        SecurityOpt: ["no-new-privileges"],
+        Mounts: [],
+        Tmpfs: { "/tmp": "rw,exec,nosuid,nodev,size=67108864,mode=1777" },
+        NetworkMode: networkPolicy === "egress" ? "bridge" : "none",
+      },
+    });
+    try {
+      await this.docker.startContainer(created.Id);
+      const waited = await this.docker.waitContainer(created.Id, { timeoutMs });
+      const logs = decodeDockerLogs(await this.docker.containerLogs(created.Id), { maxBytes: MAX_EXTENSION_OUTPUT_BYTES });
+      const exitCode = Number(waited.StatusCode);
+      return { exitCode, ...logs, limits: { memoryMiB: 512, cpuMillis: 500, pids: 64, timeoutMs, outputBytes: MAX_EXTENSION_OUTPUT_BYTES }, isolation: { rootless: true, readOnlyRoot: true, capabilities: [], mounts: [], hostNamespaces: false, networkPolicy } };
+    } finally {
+      await this.docker.removeContainer(created.Id);
+    }
+  }
+
+  async buildExtension({ extensionId, requestHash, source }) {
+    assertAllowedKeys(source, new Set(["dockerfile", "files", "testCommand", "sourceBytes"]), "source");
+    const image = extensionImage(extensionId, requestHash);
+    const built = await this.buildImage({ image, dockerfile: source.dockerfile, files: source.files });
+    const metadata = await this.docker.inspectImage(image);
+    const imageDigest = metadata?.Id;
+    if (!IMAGE_DIGEST_PATTERN.test(imageDigest ?? "")) throw new Error("Fabric build did not produce an immutable image digest");
+    const testRun = await this.runOneShot({ imageDigest, command: source.testCommand, networkPolicy: "none" });
+    if (testRun.exitCode !== 0) throw new Error(`Self-extension tests failed with exit ${testRun.exitCode}: ${testRun.stderr.slice(0, 500)}`);
+    return {
+      schemaVersion: "qwatch-fabric-extension-build-v1",
+      verified: true,
+      builder: "qwatch.fabric.foundry@1",
+      extensionId,
+      requestHash,
+      image,
+      imageDigest,
+      contextHash: built.contextHash,
+      contextBytes: built.contextBytes,
+      test: { exitCode: 0, stdoutHash: sha256(testRun.stdout), stderrHash: sha256(testRun.stderr), stdoutBytes: testRun.stdoutBytes, stderrBytes: testRun.stderrBytes, isolation: testRun.isolation, limits: testRun.limits },
+    };
+  }
+
+  async runExtension({ imageDigest, arguments: args, networkPolicy = "none" }) {
+    if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Self-extension arguments must be an object");
+    const input = JSON.stringify(args);
+    if (Buffer.byteLength(input) > MAX_EXTENSION_ARGUMENT_BYTES) throw new Error(`Self-extension arguments exceed ${MAX_EXTENSION_ARGUMENT_BYTES} bytes`);
+    const execution = await this.runOneShot({ imageDigest, environment: [`QWATCH_CAPABILITY_INPUT=${input}`], networkPolicy });
+    if (execution.exitCode !== 0) throw new Error(`Self-extension invocation failed with exit ${execution.exitCode}: ${execution.stderr.slice(0, 500)}`);
+    let result;
+    try { result = JSON.parse(execution.stdout.trim()); }
+    catch { throw new Error("Self-extension invocation did not return one JSON value on stdout"); }
+    if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("Self-extension invocation result must be a JSON object");
+    return { schemaVersion: "qwatch-fabric-extension-result-v1", imageDigest, result, receipt: { exitCode: 0, stdoutHash: sha256(execution.stdout), stderrHash: sha256(execution.stderr), stdoutBytes: execution.stdoutBytes, stderrBytes: execution.stderrBytes, isolation: execution.isolation, limits: execution.limits } };
   }
 
   async reconcileStack({ project, services }) {

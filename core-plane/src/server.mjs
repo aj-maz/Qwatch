@@ -13,10 +13,11 @@ import { bootstrapRunEngine } from "./bootstrap-run-engine.mjs";
 import { bootstrapScheduler } from "./bootstrap-scheduler.mjs";
 import { bootstrapToolCatalog } from "./bootstrap-tool-catalog.mjs";
 import { FabricProtectedClient, FabricRecoveryService } from "./fabric-recovery.mjs";
+import { FabricExtensionClient } from "./fabric-extension.mjs";
 import { FabricRunnerClient } from "./fabric-runner.mjs";
 import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
-import { createFabricCapabilityAdapter, createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
+import { createFabricCapabilityAdapter, createFabricExtensionCapabilityAdapter, createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
 import { LegacyRuntimeSeal } from "./runtime-seal.mjs";
 
 const port = Number(process.env.PORT ?? 4400);
@@ -47,9 +48,11 @@ const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
 const fabricRecovery = new FabricRecoveryService({ store, fabricClient: new FabricProtectedClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN }) });
 const fabricRunner = new FabricRunnerClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
+const fabricExtension = new FabricExtensionClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
+const fabricExtensionCapabilityAdapter = createFabricExtensionCapabilityAdapter({ fabricClient: fabricExtension });
 const toolGateway = new WorldToolGateway({
   store,
-  downstreamCall: async (input) => input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
+  downstreamCall: async (input) => input.imageDigest && input.binding.capabilityId.startsWith("qwatch.extension.") ? await fabricExtensionCapabilityAdapter(input) : input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
 });
 const legacyWriteSeal = new LegacyRuntimeSeal();
 if (process.env.LEGACY_RUNTIME_SEALED === "true") {
