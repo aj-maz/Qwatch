@@ -1,0 +1,71 @@
+---
+title: Failure and recovery
+description: Separate automatic interruption recovery, graceful degradation, explicit retry, and terminal failure.
+---
+
+The precise answer to “will it keep trying?” is: **only where a bounded recovery policy exists**.
+
+## Four outcomes
+
+| Outcome | Meaning | Examples |
+| --- | --- | --- |
+| Automatic resume | Execution was interrupted, but durable state remains valid | Worker/container death, stale lease, valid completed checkpoints |
+| Graceful degradation | A sub-result is missing but the phase can publish honest uncertainty | One graph job, RPC/address, Sourcify lookup, compile variant, or event crawl fails |
+| Explicit waiting/retry | The system preserves state but needs a human or later trigger | Failed required phase, cancelled run, new provider/evidence, manual retry |
+| Terminal failure | Required output or invariant cannot be produced safely | Intake clone failure, required capability crash, invalid manifest cross-reference |
+
+<ArchitectureDiagram
+  caption="Recovery never reopens a terminal step in place. Valid checkpoints are reused; failed work gets an explicit retry or later attempt."
+  chart={`stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running: claim + lease
+    Running --> Running: heartbeat
+    Running --> Resuming: worker interrupted
+    Resuming --> Running: reclaim lease
+    Running --> Completed: all required outputs valid
+    Running --> Partial: bounded uncertainty
+    Running --> Failed: required phase throws
+    Failed --> Queued: explicit retry
+    Running --> Cancelled: cancel
+    Cancelled --> Queued: explicit retry`}
+/>
+
+## Current compatibility-run recovery
+
+The orchestrator renews a 60-second lease every 20 seconds. If its process dies, the same worker identity or a later worker can reclaim the nonterminal run. It walks phases from the beginning, skips completed phases whose checkpoint artifacts still exist, and rebuilds a completed phase when its artifact is missing.
+
+If a required phase throws, the phase and run become `failed`. Retrying requeues the same run and preserves valid completed checkpoints; it is not automatically requeued forever.
+
+## Native Core scheduler recovery
+
+The generic scheduler models retries as new StepRun attempts. Claims are stale-first, use an opaque per-attempt publication token, and fence late workers. An expired attempt is sealed with an immutable error object; a later attempt may reuse only verified completed/skipped checkpoint objects.
+
+This is stronger than “last writer wins”: an old worker cannot publish after its lease/token is no longer current.
+
+## Graceful degradation policies
+
+- Graph semantic-job failure becomes an uncertainty node and the deterministic graph remains active.
+- Enriched graph publication failure retains the deterministic snapshot with a warning.
+- RPC snapshot/address failures produce `rpc_error` or `rpc_unconfigured` contract states.
+- Sourcify is best-effort and never required for local evidence.
+- Deployment-derived compile variants add warnings on failure.
+- Timelock/permission event replay may be incomplete within declared bounds.
+- Public RPC discovery failure warns and lets resolution represent the missing provider.
+
+## What is not self-healing today
+
+The current workflow does not generically diagnose every infrastructure error, design a new capability, deploy it, and retry until a solution appears. The missing Fabric runner incident is a concrete example: intake failed; an operator repaired/redeployed the dependency and explicitly retried the run. Clean bootstrap now prevents that specific failure class.
+
+The native state model supports `waiting_input`, but the compatibility eight-phase recipe does not currently pause a phase mid-run to ask an administrator for arbitrary missing evidence. Dashboard input requests are a separate post-analysis product mechanism.
+
+<Callout type="warn" title="Bounded recovery is a safety property">
+  Infinite autonomous retry can multiply cost, hide deterministic defects, hammer external providers, and let stale workers race current truth. Qwatch makes retry budgets, checkpoints, leases, and terminal states visible instead.
+</Callout>
+
+## Source trail
+
+- `dao-orchestrator/src/server.mjs` — compatibility lease, heartbeat, resume, checkpoint rebuild, and failure.
+- `convex/daoRuns.ts` — claim, heartbeat, fail, retry, and cancel mutations.
+- `core-plane/src/scheduler.mjs` — stale-first attempts and publication fencing.
+- `core-plane/src/run-engine.mjs` — native state-transition invariants.
+- `docs/run-engine-operations.md` — exact retry/cancellation policy.

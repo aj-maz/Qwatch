@@ -1,0 +1,66 @@
+---
+title: Agent runtime
+description: The model is wrapped by profiles, durable AgentRuns, disposable contexts, bounded tools, and recovery rules.
+---
+
+Qwatch does not treat “the agent” as one immortal model conversation. It separates logical identity and durable evidence from disposable model execution contexts.
+
+## Agent profiles
+
+A profile pins purpose, model tier, supported reasoning effort, and lifetime. Current profiles include:
+
+| Profile | Lifetime | Purpose |
+| --- | --- | --- |
+| Root investigator | Logical-persistent | DAO chat, coordination, synthesis, and self-extension |
+| Structured worker | Ephemeral | Intake, extraction, interpretation, and graph JSON jobs |
+| RPC discovery | Ephemeral | Official-document public provider discovery |
+| Graph investigator | Per conversation | Evidence-backed graph questions |
+| Context compactor | Ephemeral | Durable conversation handoff |
+| Capability designer/builder/reviewers | Ephemeral roles | Successor capability creation and verification |
+
+Model identifiers are resolved at runtime from the available Codex model list, but the requested tier and reasoning effort remain part of the profile and AgentRun record.
+
+## AgentRun: the durable execution envelope
+
+Every model-backed task records:
+
+- AgentRun, parent/root identities, correlation ID, and scope.
+- Pinned World revision and profile version.
+- Resolved model and reasoning effort.
+- Protected input/output objects.
+- Thread and turn IDs as execution lineage—not as durable memory.
+- Tool lineage, token usage, duration, status, and sanitized failure classification.
+
+The prompt context can disappear; the AgentRun record and Qwatch data do not.
+
+<ArchitectureDiagram
+  caption="Conversation memory is durable product state. A Codex thread is a replaceable execution context reconstructed from that state."
+  chart={`flowchart LR
+    Message["Persisted user message"] --> Memory["Summary + recent turns"]
+    Manifest["Selected run context"] --> Prompt["Bounded prompt"]
+    Memory --> Prompt
+    Tools["World-pinned catalog"] --> Prompt
+    Prompt --> Thread["Disposable Codex thread"]
+    Thread --> Reply["Persisted assistant reply"]
+    Thread -. exhausted/missing .-> Fresh["One fresh context"]
+    Memory --> Fresh
+    Fresh --> Reply`}
+/>
+
+## Conversation continuity
+
+Qwatch keeps a durable rolling summary and recent messages. After a bounded number of successful turns, a compactor creates a new summary and rotates the thread epoch. If a persisted thread is missing or reports context exhaustion, the runtime performs one fresh-context recovery for that epoch using the same durable continuity and World-scoped tools.
+
+If the fresh recovery also fails, the request returns a visible error. Saved Qwatch memory remains intact; it does not retry indefinitely.
+
+## Structured analysis is different from chat
+
+Pipeline workers are fresh, ephemeral tasks with result schemas. Graph enrichment is partitioned into independent content-addressed jobs so one huge conversation does not become the knowledge graph. User chat is persistent in logical scope because continuity is useful, but its underlying Codex thread is still replaceable.
+
+## Source trail
+
+- `shared/agent-profiles.mjs` — registered profiles and lifetimes.
+- `agent-api/src/agent-broker.mjs` — AgentRun creation, model selection, telemetry, and completion.
+- `agent-api/src/codex-app-server.mjs` — Codex execution and one-shot context recovery.
+- `agent-api/src/conversation-memory.mjs` — bounded continuity/compaction inputs.
+- `core-plane/src/agent-run-store.mjs` — durable AgentRun records and recovery.

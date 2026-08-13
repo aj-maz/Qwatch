@@ -1,0 +1,76 @@
+---
+title: System map
+description: Place Qwatch’s public product, compatibility services, Core authority, and isolated Fabric execution on one map.
+---
+
+The local stack is a bridge between the product users see and the capability operating system underneath it. The React application and Convex-shaped reactive contract remain familiar; the World Router, Core records, Agent Broker, and Fabric boundaries make execution versioned and auditable.
+
+<ArchitectureDiagram
+  caption="Solid arrows are normal request or execution paths. Dotted arrows are durable publication paths. Only the private gateway can operate the Fabric daemon."
+  chart={`flowchart TB
+    Human["Human"] --> UI["React app :5475"]
+    UI --> Convex["Convex reactive projection :33210"]
+    UI --> Router["World Router :4500"]
+    Router --> Agent["Agent Broker / Agent API"]
+    Router --> Orchestrator["Compatibility DAO orchestrator"]
+    Agent --> Tools["World Tool Gateway"]
+    Orchestrator --> Tools
+    Tools --> FabricGW["Fabric Gateway"]
+    FabricGW --> Daemon["Rootless Fabric daemon"]
+    Daemon --> Runner["Repository capability container"]
+    Router -. journal + objects .-> CoreDB["Core PostgreSQL + object store"]
+    Agent -. AgentRun lineage .-> CoreDB
+    Tools -. ToolRun lineage .-> CoreDB
+    Orchestrator -. compatibility projection .-> Convex`}
+/>
+
+## Public-facing surfaces
+
+| Surface | Purpose | Trust note |
+| --- | --- | --- |
+| React app | Authentication, onboarding, progress, reports, graph, dashboard, and chat | Receives no backend service or runner credentials |
+| World Router | Stable HTTP compatibility boundary and public readiness | Pins requests to the active World and records credential-free hashes/IDs |
+| Convex subscription API | Wire-level reactive delivery to the unchanged client | A compatibility projection; rebuildable from native history at a watermark |
+
+The development stack publishes several administration ports for local inspection. Production Compose removes database/dashboard administration ports and applies the legacy write seal.
+
+## Reasoning surfaces
+
+The **Agent API** owns ChatGPT/Codex authentication and hosts the Agent Broker. It selects a registered agent profile, starts an AgentRun pinned to a World, publishes bounded telemetry, and gives the model only the tool catalog and context appropriate to its scope.
+
+The browser never sees Codex credentials. The repository runner never sees them either. They remain in the private `codex-home` volume mounted only where the Agent API needs them.
+
+## Workflow surfaces
+
+The current DAO analysis continues through the compatibility orchestrator, which leases run state and executes the canonical eight-phase recipe through its capability registry. Native Core contains the generic WorkflowRun/StepRun/CapabilityRun model and scheduler semantics; compatibility projections preserve the existing product contract while that implementation remains observable and recoverable.
+
+<Callout type="warn" title="Compatibility does not mean bypass">
+  The old HTTP and reactive shapes are preserved, but model-backed work traverses AgentRun records and tools traverse the World Tool Gateway. The production legacy runtime cannot accept arbitrary application writes after the M12 seal.
+</Callout>
+
+## Execution surfaces
+
+The World Tool Gateway is the last Core-side policy point. It resolves the tool alias against the invoking AgentRun’s World, validates arguments, creates a ToolRun, and sends a scoped request to either a native/compatibility adapter or Fabric.
+
+The Fabric Gateway is an authenticated controller, not a general Docker socket proxy. Its allowed operations and manifest shapes are finite. Capability containers have workload-specific authority and can be destroyed/reconstructed independently of Core.
+
+## Boot order matters
+
+On a clean local start:
+
+1. PostgreSQL and Convex become healthy.
+2. A one-shot initializer generates the Convex admin key, deploys functions, and configures the DAO service token.
+3. Core, Agent API, World Router, and orchestrator become ready.
+4. A one-shot Fabric initializer builds/reconciles the protected repository runner.
+5. Only then does the app become available for repository intake.
+
+This order prevents the exact class of failure where the UI accepts work before its execution capability exists.
+
+## Source trail
+
+- `compose.yaml` and `compose.production.yaml` — concrete service graph and readiness gates.
+- `core-plane/src/world-router.mjs` — public compatibility boundary.
+- `agent-api/src/agent-broker.mjs` — model selection and AgentRun wrapper.
+- `dao-orchestrator/src/server.mjs` — current run leasing and phase execution.
+- `fabric-gateway/src/server.mjs` — protected Fabric interface.
+- `scripts/validate-bootstrap-compose.mjs` — clean-start dependency contract.

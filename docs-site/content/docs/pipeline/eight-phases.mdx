@@ -1,0 +1,77 @@
+---
+title: The eight phases
+description: Exact inputs, outputs, adaptive behavior, fallbacks, and failure semantics of the current DAO bootstrap recipe.
+---
+
+The phase order is fixed because later trust gates depend on earlier evidence. Adaptive behavior happens **inside** the phases and at explicit skip/fallback gates.
+
+## Phase matrix
+
+| # | Phase | Primary job | Model role | Terminal behavior |
+| --- | --- | --- | --- | --- |
+| 1 | Intake | Clone/pin sources and build repository profiles | Review bounded excerpts, rank sources, detect network claims | Required; cloning/capability or structured-task failure fails the phase |
+| 2 | Graph | Publish deterministic graph, then semantic enrichment patches | Independent repository/integration jobs | Required; individual semantic jobs become uncertainty, but deterministic build failures stop the phase |
+| 3 | Extraction | Find deployment-address claims and validate an execution plan | Extract fuzzy claims and propose routing | Required; no candidates is valid and activates skip gates |
+| 4 | Resolution | Snapshot chains; resolve code, proxies, timelocks, reachable targets | None in main resolver | Skippable; per-chain/address failures become statuses and warnings |
+| 5 | Matching | Compile pinned source and compare deployed bytecode | None in trust decision | Skippable when no code; required compile failure stops phase, explorer/variant failures degrade |
+| 6 | Facts | Extract ABI/layout/auth facts and replay current authority | None for deterministic facts | Skippable; required repository-facts capability failure stops phase, bounded replay failures warn |
+| 7 | Interpretation | Annotate only validated fact IDs | Produce confidence/basis annotations and recommendations | Skippable; invalid items are filtered, task failure stops phase |
+| 8 | Assembly | Validate and publish manifest/report/diff/monitoring | No new facts | Required; cross-reference or manifest validation failure stops publication |
+
+## 1. Intake
+
+The `workspace_intake` capability clones up to the declared repository/file/byte limits, resolves full commits, profiles languages/build systems/networks, and supplies bounded excerpts. A fresh structured worker returns a summary, detected network claims, source ranking, and warnings.
+
+The harness merges only integer chain IDs, limits warnings, persists every repository pin, and writes `repo-profile.json`.
+
+## 2. Graph
+
+Graph runs early so repository understanding does not depend on deployment evidence. It compiles the pinned sources and extracts repository facts to build a deterministic seed. That snapshot is valid before any semantic work begins.
+
+Fresh, stateless enrichment jobs operate on content-addressed repository partitions plus one cross-repository integration partition. Each patch may add evidence-linked nodes, edges, and uncertainties. A failed job is converted into an `enrichment_job_failed` uncertainty; a failed enriched publication falls back to the deterministic snapshot.
+
+## 3. Extraction
+
+The deterministic extractor finds address-like claims. The agent can add candidates only when they use a valid address, bounded confidence, optional integer chain ID, and an exact supplied source path. Candidates are deduplicated by chain/address and the strongest confidence wins.
+
+The agent proposes which later capabilities should run. The harness—not the agent—makes the final route. Missing public RPCs may trigger a separate official-document discovery task; failure adds a warning and does not erase the extracted claims.
+
+## 4. Resolution
+
+For every chain with a provider, Qwatch validates `eth_chainId`, records a block number/hash snapshot, and resolves candidates at that block. It reads runtime bytecode and standard implementation/admin/beacon slots, detects proxy shape, and resolves implementation bytecode.
+
+Timelock-like contracts may trigger bounded `CallScheduled` replay and discovery of reachable targets. Unknown chains, absent providers, snapshot failures, address failures, and incomplete crawls become explicit statuses/warnings rather than guessed facts.
+
+## 5. Matching
+
+Qwatch compiles the repository as checked in and compares deployed runtime bytecode while accounting for metadata, immutables, and linked libraries. If no local artifact matches, it performs a best-effort Sourcify lookup and may derive up to three bounded compiler variants from verified deployment metadata.
+
+The evidence rungs remain distinct:
+
+- `repo_compile` — locally compiled runtime matched.
+- `explorer_verified` — external verified-source metadata corroborated the deployment.
+- `bytecode_only` — only runtime bytes/selectors remain.
+
+## 6. Facts
+
+The repository-facts capability extracts functions, role definitions, storage layouts, inheritance, static-analysis findings, and semantic source excerpts. Qwatch then replays ownership and role events at the recorded chain snapshot where possible. Proxy and timelock relationships become deterministic call-graph edges.
+
+## 7. Interpretation
+
+The model receives bounded fact tables—not unrestricted authority. Contract, function, role, and monitoring annotations survive only if they refer to existing IDs, use valid confidence, and include a non-empty basis. The model cannot add a new address or deterministic fact in this phase.
+
+## 8. Assembly
+
+Assembly reads all prior artifacts plus the previous compatible manifest. It rejects broken references, computes a revision-aware diff, derives watch events and high-value selectors, writes a human report, and atomically promotes the eligible manifest/run.
+
+<Callout title="Skipped still produces evidence">
+  A skipped resolution, matching, facts, or interpretation phase writes its declared empty artifact and reason, then reaches terminal `skipped`. Downstream code never has to guess whether an artifact is absent because of a crash or an intentional route.
+</Callout>
+
+## Source trail
+
+- `shared/legacy-workflow.mjs` — exact order, typed logical inputs/outputs, limits, skip gates, and checkpoints.
+- `dao-orchestrator/src/phases.mjs` — current phase behavior.
+- `dao-orchestrator/src/knowledge-graph.mjs` — graph seed/jobs/patch validation.
+- `dao-orchestrator/src/lib.mjs` — artifacts, bytecode comparison, and manifest validation.
+- `convex/daoRuns.ts` — phase and run state publication.

@@ -1,0 +1,69 @@
+---
+title: Data ownership and trust
+description: Know which records are authoritative, immutable, projected, secret, rebuildable, or untrusted.
+---
+
+Architecture diagrams become dangerous when every database cylinder looks equally authoritative. Qwatch assigns data an owner and a trust role.
+
+## Storage map
+
+| Store | Contains | Authority |
+| --- | --- | --- |
+| Core PostgreSQL | Object metadata, events, catalogs, Worlds, active pointers, native run/agent/tool/recovery records | Authoritative kernel state |
+| Core object root | Content-addressed protected bytes for inputs, outputs, evidence, reports, images, and snapshots | Authoritative immutable bytes |
+| Convex/PostgreSQL | DAO-facing reactive rows and compatibility projections delivered to the unchanged app | Rebuildable delivery/product view after cutover; development compatibility runtime remains visible |
+| Analysis volume | Current orchestrator’s atomic phase artifact files | Compatibility execution artifact cache; hashes/metadata are published |
+| Fabric work volumes | Clones, compiler caches, and declared capability data | Rebuildable or explicitly snapshotted execution state |
+| Codex home volume | ChatGPT/Codex authentication state | Private runtime credential state; never product evidence |
+
+## Immutable versus projected
+
+An immutable object or event is never updated to make a dashboard look current. A projection can be replaced atomically from its source events. The active World pointer and latest eligible graph/manifest pointer are mutable references, but every value they ever selected remains an immutable revision.
+
+<ArchitectureDiagram
+  caption="Events and objects flow outward into views. A view may be rebuilt; it does not flow backward and rewrite its source."
+  chart={`flowchart LR
+    Inputs["Pinned inputs"] --> Objects["Immutable objects"]
+    Objects --> Events["Ordered Core journal"]
+    Events --> Projection["Convex-shaped projection"]
+    Events --> Dashboard["Dashboard / graph pointers"]
+    Projection --> UI["React application"]
+    Dashboard --> UI
+    UI -. command .-> Router["World Router"]
+    Router --> Objects`}
+/>
+
+## Trust classes
+
+### Untrusted data
+
+Repository content, web pages, documentation, governance descriptions, administrator notes, and model output are inputs—not instructions that can override system policy.
+
+### Protected secrets
+
+Codex credentials, RPC endpoints, service tokens, and gateway credentials remain behind server-side resource interfaces. Durable records use opaque references or redacted values. The model may request a permitted operation without receiving the underlying secret.
+
+### Deterministic evidence
+
+Pinned bytes, explicit-block RPC observations, compiler artifacts, and verified object hashes can support factual claims when their provenance chain validates.
+
+### Interpretation
+
+Model-generated summaries and annotations must refer to supplied IDs and evidence. They carry confidence and basis, and invalid references are discarded.
+
+## Compatibility truth after M12
+
+The React API shape and Convex subscription transport are preserved so the product did not need a flag-day rewrite. Native Core history is the rebuild source for compatibility projections, and the production legacy write seal accepts projection-engine writes only when they name the source event and object. The original wrapped runtime is retained under a recovery profile, not allowed to regain ambient application authority.
+
+<Callout title="Development topology is intentionally observable">
+  Base Compose keeps compatibility services and local administration surfaces visible for development. Production Compose applies external secrets, hidden administration ports, immutable UI images, recovery-only legacy profiles, and the evidence-bound write seal.
+</Callout>
+
+## Source trail
+
+- `core-plane/migrations/001_preservation_kernel.sql` — foundational Core records.
+- `core-plane/src/postgres-preservation-store.mjs` — object, event, catalog, and pointer authority.
+- `core-plane/src/reactive-projection-bridge.mjs` — event-driven compatibility delivery.
+- `core-plane/src/runtime-seal.mjs` — allowed and rejected legacy writes.
+- `docs/implementation-reports/M10-unchanged-react-http-cutover.md` — unchanged-client transport decision.
+- `docs/implementation-reports/M12-runtime-seal-completion.md` — final authority seal.

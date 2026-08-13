@@ -1,0 +1,61 @@
+---
+title: Evidence, facts, and uncertainty
+description: Qwatch separates observed bytes, deterministic derivations, model interpretations, and unresolved questions.
+---
+
+Qwatch is useful only if a reader can tell **why** it believes something. It therefore treats evidence as a typed ladder rather than one undifferentiated blob of “agent knowledge.”
+
+## The evidence ladder
+
+1. **Pinned source bytes** — repository URL, exact commit, workspace-qualified path, and content hash.
+2. **Observed chain state** — provider identity, chain ID, block number/hash, address, call/log response, and time.
+3. **Deterministic derivation** — compiler output, ABI, storage layout, bytecode comparison, proxy slots, selectors, role replay, or graph seed.
+4. **External corroboration** — verified explorer/Sourcify metadata or official documentation, clearly identified as a separate rung.
+5. **Model interpretation** — bounded annotations over IDs already present in fact tables, with confidence and basis.
+6. **Uncertainty** — a first-class record of missing, contradictory, ambiguous, or failed evidence.
+
+Higher numbers are not “better facts.” They answer different questions. A model interpretation may be more useful to a human than raw bytecode, but it cannot override the bytecode.
+
+<ArchitectureDiagram
+  caption="Interpretation may explain deterministic facts; it cannot flow backward and rewrite evidence."
+  chart={`flowchart BT
+    Source["Pinned repository bytes"] --> Derived["Deterministic source facts"]
+    Chain["Chain snapshot"] --> Derived
+    Derived --> Tables["Validated fact tables"]
+    External["External corroboration"] --> Tables
+    Tables --> Meaning["Model interpretation"]
+    Missing["Missing or contradictory evidence"] --> Uncertainty["Open uncertainty"]
+    Meaning --> Report["Manifest + report + graph"]
+    Uncertainty --> Report`}
+/>
+
+## Content addressing
+
+Large artifacts are stored as immutable objects whose identifiers derive from their bytes, for example `sha256:…`. Metadata records media type, size, creation time, scope, and provenance. A reference is accepted only when Core can resolve the object and verify its metadata.
+
+Content addressing gives Qwatch stable answers to “is this exactly the artifact we previously inspected?” It does not by itself prove that the artifact’s claim is true; that requires the evidence ladder and validation rules above.
+
+## Why uncertainty is not failure
+
+Qwatch can complete with warnings when a useful bounded result remains possible:
+
+- An address has no chain ID.
+- A configured RPC is unavailable.
+- Source compiles but does not match deployed bytecode.
+- One graph enrichment job fails.
+- Event replay exceeds its bound.
+- A repository assertion lacks on-chain confirmation.
+
+The output records statuses such as `chain_unknown`, `rpc_unconfigured`, `rpc_error`, `no_code`, `mismatch`, or an explicit uncertainty node. The reader can then decide whether to provide more evidence, register a provider, or run a successor investigation.
+
+<Callout title="Evidence is append-only; views are rebuildable">
+  Core objects and journal events are retained. Current dashboards, reactive rows, and active graph pointers are projections that can be rebuilt or repointed without rewriting the evidence that produced them.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/postgres-preservation-store.mjs` — content-addressed objects and journal records.
+- `repo-runner/src/server.mjs` — pinned repository evidence and bounded artifacts.
+- `dao-orchestrator/src/phases.mjs` — deterministic/semantic evidence gates.
+- `dao-orchestrator/src/knowledge-graph.mjs` — graph evidence and uncertainty records.
+- `core-plane/src/agent-run-store.mjs` — model-run input/output and tool lineage.

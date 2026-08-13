@@ -1,5 +1,5 @@
 {
   "title": "Architecture",
   "description": "Planes, services, data, and trust boundaries",
-  "pages": ["index"]
+  "pages": ["index", "system-map", "planes", "agent-runtime", "data-and-trust"]
 }

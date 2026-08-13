@@ -28,4 +28,15 @@ Qwatch uses two architectural planes. **Core** is durable and authoritative. **F
     Runner --> Objects`}
 />
 
-The architecture atlas will break this down by control flow, data ownership, credential flow, and failure domain.
+## Choose a view
+
+<Cards>
+  <Card title="System map" href="/docs/architecture/system-map" description="Place every runtime service on one map and follow public, internal, and execution traffic." />
+  <Card title="Core and Fabric planes" href="/docs/architecture/planes" description="Understand the authority split, local/production topology, and reconstruction model." />
+  <Card title="Agent runtime" href="/docs/architecture/agent-runtime" description="See model profiles, AgentRuns, conversation continuity, and the World-pinned tool path." />
+  <Card title="Data and trust" href="/docs/architecture/data-and-trust" description="Learn what is authoritative, immutable, projected, rebuildable, secret, or untrusted." />
+</Cards>
+
+<Callout title="Read the map as boundaries, not boxes">
+  A service name is less important than the authority it possesses. The architecture deliberately prevents the model, repository runner, UI, and Fabric daemon from collapsing into one ambiently privileged process.
+</Callout>

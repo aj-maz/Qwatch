@@ -1,0 +1,52 @@
+---
+title: The autonomy boundary
+description: Qwatch is aggressive about read-only investigation and conservative about authority-changing actions.
+---
+
+Qwatch’s autonomy rule is simple:
+
+> Autonomy is bounded by external-state authority, not by how intellectually difficult the investigation is.
+
+The agent should search, read, compile, query, compare, and form falsifiable hypotheses without asking a human to click every button. It should not broadcast transactions, change upstream repositories, expose secrets, or silently promote its own new production powers.
+
+## What the investigator may do autonomously
+
+- Search and read the exact pinned repository set.
+- Compile contracts and run bounded static analysis in Fabric.
+- Query registered read-only RPC methods at explicit blocks.
+- Discover public RPC candidates from official documentation and validate chain identity.
+- Inspect governance proposals and compare executable calls with on-chain events.
+- Query the validated knowledge graph.
+- Add relevant public repository evidence and create an immutable successor run.
+- Reverify exact evidence after a missing provider or tool becomes available.
+- Use current web search for external discovery while treating pages as untrusted corroboration.
+
+## What remains prohibited or gated
+
+- Signing or broadcasting transactions.
+- Modifying an upstream repository or opening external changes as a side effect of analysis.
+- Reading or emitting secrets outside an opaque resource interface.
+- Mounting Core data into a capability container.
+- Calling arbitrary Docker or RPC methods.
+- Treating model-generated IDs, addresses, roles, or functions as deterministic facts.
+- Activating an installation-wide successor World without conformance and readiness evidence.
+
+## Is it a general agent?
+
+The architecture is general: Worlds, capabilities, workflows, datasets, AgentRuns, Fabric, and tool gateways are not DAO-specific primitives. The **current product and compatibility recipe are DAO-security focused**. General infrastructure does not mean every generalized behavior already has a polished workflow or capability family.
+
+## Can it create a new capability for itself?
+
+There is a proven run-local self-extension path. Given a verified Fabric build receipt and image digest, Core can publish a schema, dataset, image, capability, tool catalog, and run-scoped successor World. A child AgentRun pinned to that run World can immediately see the tool.
+
+<Callout type="warn" title="What is not automatic today">
+  An ordinary analysis does not yet respond to every obstacle by designing arbitrary code, building it, reviewing it, and activating it. The primitive is implemented and tested; a general recovery/planning supervisor that safely chooses when to use it is future workflow work.
+</Callout>
+
+## Source trail
+
+- `agent-api/src/dao-tools-mcp.mjs` — investigator tool policy and descriptions.
+- `shared/investigator-tools.mjs` — bounded tool catalog.
+- `shared/agent-profiles.mjs` — current and extension-oriented agent roles.
+- `core-plane/src/run-local-self-extension.mjs` — proven run-scoped extension primitive.
+- `docs/capability-os-transformation-spec.md` sections 10–11 — normative agent and self-extension behavior.

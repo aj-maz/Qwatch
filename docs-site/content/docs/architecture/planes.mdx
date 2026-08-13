@@ -1,0 +1,74 @@
+---
+title: Core Plane and Fabric Plane
+description: Qwatch separates durable authority from disposable execution so each can fail and recover independently.
+---
+
+The two-plane design is the load-bearing architectural choice in Qwatch.
+
+| Concern | Core Plane | Fabric Plane |
+| --- | --- | --- |
+| Role | Durable authority and coordination | Isolated execution |
+| Keeps | Objects, events, catalogs, Worlds, runs, protected resources, recovery manifests | Running containers, images, caches, declared working volumes |
+| May decide | Which World/capability/version is valid and active | How to execute an already-authorized bounded operation |
+| Credentials | Core database, object store, gateway credentials | Workload-specific values; no Core credentials |
+| Failure expectation | Must be backed up and restored consistently | May be fully destroyed and reconstructed |
+| Network | Product/internal control | Private control plus daemon-only egress |
+
+## Core is more than a database
+
+Core contains policy-bearing records and primitives:
+
+- Content-addressed immutable objects.
+- An ordered append-only event journal.
+- Catalog versions for schemas, capabilities, workflows, datasets, images, tools, and projections.
+- Immutable World revisions and atomic active pointers.
+- AgentRun, ToolRun, WorkflowRun, StepRun, and CapabilityRun lineage.
+- Protected resource references and Fabric reconstruction bundles.
+- Compatibility projection watermarks and activation evidence.
+
+PostgreSQL stores structured authority; the Core object root stores protected bytes. Neither is mounted into ordinary Fabric workloads.
+
+## Fabric is more than a sandbox
+
+Fabric is a managed execution environment with an explicit lifecycle:
+
+1. Core authorizes a capability/version and supplies a scoped envelope.
+2. The Fabric Gateway validates the operation and workload manifest.
+3. The rootless daemon executes the image with bounded resources and isolation defaults.
+4. Result bytes return through the gateway and are verified before Core publication.
+5. Protected deployments may be captured and later reconstructed from Core objects.
+
+<ArchitectureDiagram
+  caption="Fabric loss does not move the World pointer or erase the journal. Recovery rehydrates execution from a Core-owned bundle."
+  chart={`stateDiagram-v2
+    [*] --> Declared
+    Declared --> Running: reconcile manifest
+    Running --> Captured: protect image + volumes
+    Captured --> Lost: total Fabric loss
+    Lost --> Reconstructing: import protected bundle
+    Reconstructing --> Running: verify + reconcile
+    Reconstructing --> Failed: incomplete or invalid bundle
+    Failed --> Reconstructing: explicit retry`}
+/>
+
+## Credential flow
+
+The model receives a least-privilege capability client. The World Router receives the Fabric Gateway URL/token but not a raw daemon socket. The Fabric Gateway receives daemon authority but not Core database/object credentials. The runner receives only its own token, port, root path, and task-specific inputs.
+
+This is deliberate non-transitivity: possessing the right to ask for one operation does not imply possessing the mechanism that implements all operations.
+
+## What happens when Core is unavailable?
+
+Fabric should not invent new authority. Existing containers may still physically run, but new World-resolved capability work cannot be safely admitted or durably published. Core recovery therefore comes before resuming workflows.
+
+## What happens when Fabric is unavailable?
+
+Core remains readable, active Worlds remain resolvable, and existing evidence stays intact. Capability work that requires Fabric waits or fails visibly. Protected reconstruction can restore captured deployments without giving Fabric direct access to Core storage.
+
+## Source trail
+
+- `core-plane/src/postgres-preservation-store.mjs` — Core authority and transactional activation.
+- `core-plane/src/fabric-recovery.mjs` — protected deployment registry, capture, and reconstruction.
+- `fabric-gateway/src/fabric-controller.mjs` — workload policy.
+- `ops/rootless-fabric/provision-ubuntu.sh` — production user/daemon separation.
+- `docs/rootless-fabric-operations.md` — operator topology and loss drill.

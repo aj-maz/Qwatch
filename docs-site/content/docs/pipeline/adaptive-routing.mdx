@@ -1,0 +1,66 @@
+---
+title: Adaptive routing and trust gates
+description: The agent proposes a route, but deterministic evidence and dependency rules make the final decision.
+---
+
+The pipeline is neither a fully hard-coded script nor an unconstrained planner. It uses a **proposal + harness** pattern.
+
+<ArchitectureDiagram
+  caption="The model proposes a bounded plan. The harness normalizes it against evidence and dependency invariants before any trust gate executes."
+  chart={`flowchart LR
+    Sources["Deterministic + fuzzy source evidence"] --> Agent["Agent assessment"]
+    Agent --> Proposal["Proposed run/skip decisions"]
+    Claims["Validated candidate count"] --> Harness["Deterministic harness"]
+    Proposal --> Harness
+    Harness --> Plan["Persisted execution plan"]
+    Plan --> Resolution
+    Resolution --> Matching --> Facts --> Interpretation
+    Plan --> Graph["Graph always runs"]
+    Plan --> Assembly["Assembly always runs"]`}
+/>
+
+## What the agent proposes
+
+During extraction, a structured worker classifies the repository as a deployment repository, contract library, application, or unknown. It returns confidence/basis and proposes `run` or `skip` for resolution, matching, facts, and interpretation.
+
+The proposal is valuable because repository meaning cannot always be inferred from filenames alone. It is not authoritative because skipping a trust gate can change the security meaning of the final report.
+
+## Harness rules
+
+### Zero address candidates
+
+Resolution, matching, facts, and interpretation are forced to `skip`. Graph and assembly still run, producing a source-only baseline with a clear recommendation for the next evidence needed.
+
+### One or more address candidates
+
+Resolution, matching, and facts are forced to `run` even if the agent proposed skipping them. Deployment claims activate mandatory deterministic trust gates.
+
+### Dependency closure
+
+- If resolution skips, matching skips.
+- If matching skips, deployed fact extraction skips.
+- If facts skip, semantic interpretation skips.
+- Graph and assembly always run.
+
+Every adjustment is stored in the execution plan, so readers can compare the agent rationale with the route actually executed.
+
+## Adaptive fallbacks inside a route
+
+Routing decides **whether** a capability is relevant. Evidence fallbacks decide **how far** it can get:
+
+- RPC discovery tries at most three public candidates per missing chain and stops after a validated provider.
+- Contract resolution isolates failures per chain/address.
+- Matching tries local compilation, external verified metadata, bounded deployment-derived compiler variants, then bytecode-only selectors.
+- Graph enrichment isolates jobs and retains deterministic output.
+- Event replays have block/log bounds and return incomplete warnings rather than running forever.
+
+## What the agent cannot route around
+
+It cannot downgrade an address claim into “source only” merely to avoid verification. It cannot label explorer metadata as a local compile match. It cannot send arbitrary RPC methods. It cannot invent artifact, role, or graph IDs. It cannot skip final manifest validation.
+
+## Source trail
+
+- `dao-orchestrator/src/phases.mjs` — `harnessExecutionPlan()` and phase fallbacks.
+- `shared/legacy-workflow.mjs` — route/skip gates and dependency contract.
+- `dao-orchestrator/src/rpc-providers.mjs` — provider selection, validation, pacing, and retries.
+- `shared/investigator-tools.mjs` — finite tool interfaces.

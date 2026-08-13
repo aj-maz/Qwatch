@@ -1,6 +1,6 @@
 # Agent documentation system plan
 
-Status: in progress — M1 complete
+Status: in progress — M1 and M2 complete
 
 ## Audience and writing contract
 
@@ -37,13 +37,13 @@ Every conceptual page starts with plain language, introduces exact system vocabu
 
 ### M2 — Architecture and pipeline atlas
 
-- [ ] Explain World, Capability, Fabric, Core, Agent Broker, and evidence in progressive layers.
-- [ ] Document all eight analysis phases, including fixed order and adaptive behavior.
-- [ ] Visualize request routing, capability execution, data ownership, and failure recovery.
-- [ ] Mark current implementation, safety invariants, and future architecture distinctly.
-- [ ] Add exact source trails to implementation files and normative docs.
-- [ ] Pass content link, frontmatter, and production-build checks.
-- [ ] Commit the milestone with an implementation report.
+- [x] Explain World, Capability, Fabric, Core, Agent Broker, and evidence in progressive layers.
+- [x] Document all eight analysis phases, including fixed order and adaptive behavior.
+- [x] Visualize request routing, capability execution, data ownership, and failure recovery.
+- [x] Mark current implementation, safety invariants, and future architecture distinctly.
+- [x] Add exact source trails to implementation files and normative docs.
+- [x] Pass content link, frontmatter, and production-build checks.
+- [x] Commit the milestone with an implementation report.
 
 ### M3 — Contributor and operator handbook
 

@@ -1,0 +1,50 @@
+---
+title: Outputs and provenance
+description: A completed run publishes several complementary artifacts rather than one opaque model answer.
+---
+
+Qwatch’s output is a versioned evidence package. Different consumers need different views of the same run.
+
+| Output | Primary reader | Contains |
+| --- | --- | --- |
+| Manifest 1.3 | Machines and downstream security tooling | Scope, pins, chain snapshots, contracts, verification rungs, roles, privileged functions, governance surface, monitoring plan, warnings |
+| Human report | DAO operators and auditors | Scope decision, validated route, key findings, inventory, powers, changes, monitoring handoff, uncertainty |
+| Manifest diff | Reviewers and automation | Material contract, implementation, role-holder, function, and monitoring changes from the previous compatible revision |
+| Knowledge graph | Investigators and graph UI | Evidence-linked nodes/edges, deterministic and semantic partitions, open uncertainties, snapshot identity |
+| Phase artifacts | Debuggers and successor workflows | Repository profile, candidates/plan, resolution, bytecode matches, facts, annotations, graph jobs |
+| Run events | UI and operators | Ordered starts, completions, skips, warnings, retries, failures, and publication IDs |
+
+## Provenance chain
+
+<ArchitectureDiagram
+  caption="A report statement can be traced backward through manifest fields and phase artifacts to pinned repository or explicit-block chain evidence."
+  chart={`flowchart RL
+    Report["Human statement"] --> Manifest["Manifest field + warning"]
+    Manifest --> Facts["Fact / annotation ID"]
+    Facts --> Artifact["Content-hashed phase artifact"]
+    Artifact --> Repo["Repository URL + commit + path"]
+    Artifact --> Chain["Chain + block + address"]
+    Artifact --> Tool["ToolRun / AgentRun lineage"]`}
+/>
+
+## Knowledge graph publication
+
+The deterministic graph publishes before semantic enrichment. Enrichment jobs are content-addressed by repository revision/scope; unchanged jobs can be reused. A new snapshot builds beside the active one and becomes queryable only after completion and atomic promotion.
+
+Selecting a historical run selects its historical graph snapshot. Qwatch does not merge stale facts into the latest view merely because an older run finished late.
+
+## Monitoring handoff
+
+Assembly derives exact watch addresses/events and high-value selectors from validated facts. It does not start a chain transaction or silently deploy an indexer. The output is an indexer-ready plan that downstream systems can consume and future runs can compare for upgrades or permission drift.
+
+## Reading warnings correctly
+
+A warning is part of the result, not console noise. It should identify which evidence rung was unavailable or incomplete and what claim must remain uncertain. Consumers should discount or gate decisions based on those warnings rather than displaying only the summary.
+
+## Source trail
+
+- `dao-orchestrator/src/phases.mjs` — assembly and report generation.
+- `dao-orchestrator/src/lib.mjs` — Manifest 1.3 validation and artifact hashing.
+- `dao-orchestrator/src/knowledge-graph.mjs` — graph structure and uncertainty merge.
+- `convex/knowledgeGraph.ts` — snapshot/job publication and eligibility.
+- `convex/daoRuns.ts` — manifest publication, events, and latest-run promotion.

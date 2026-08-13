@@ -60,6 +60,9 @@ for (const absolute of metaFiles) {
 }
 
 for (const document of documents) {
+  if (/^(concepts|architecture|pipeline)\//.test(document.relative) && !document.relative.endsWith("index.mdx") && !document.value.includes("## Source trail")) {
+    errors.push(`${document.relative}: deep technical page is missing a source trail`);
+  }
   for (const match of document.value.matchAll(/href=["'](\/docs(?:\/[^"'#?]*)?)["']/g)) {
     const slug = match[1].replace(/^\/docs\/?/, "").replace(/\/$/, "");
     if (!pages.has(slug)) errors.push(`${document.relative}: broken internal link ${match[1]}`);

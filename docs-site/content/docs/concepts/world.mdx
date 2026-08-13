@@ -1,0 +1,81 @@
+---
+title: What is a World?
+description: A World is the versioned constitution that makes an agent’s architecture explicit, reproducible, and reversible.
+---
+
+A **World** is a complete, immutable answer to this question:
+
+> For this installation or run, which capabilities, workflows, tools, schemas, datasets, images, policies, agent profiles, and compatibility contracts define the system?
+
+Most applications hide that answer across source code, environment variables, mutable database rows, and whatever containers happen to be running. Qwatch turns it into a named revision.
+
+## The mental model
+
+Think of a World as a constitution plus a lockfile:
+
+- The **constitution** says which behavior is allowed and how authority is divided.
+- The **lockfile** pins exact versions, image digests, schemas, datasets, and tool bindings.
+- An **active pointer** selects which immutable World receives new work.
+- Every already-running workflow and AgentRun retains its original World pin.
+
+<ArchitectureDiagram
+  caption="Activation moves one pointer. It does not rewrite the World or silently rebase work that already started."
+  chart={`flowchart LR
+    Candidate["Candidate World"] --> Gate["Readiness + conformance"]
+    Previous["Active World N"] --> CAS["Atomic compare-and-swap"]
+    Gate --> CAS --> Next["Active World N+1"]
+    Previous -. existing run pin .-> OldRun["Running work"]
+    Next --> NewRun["New work"]`}
+/>
+
+## What a World contains
+
+The World record binds identities; the referenced immutable catalog objects contain the details.
+
+| Binding | Why it matters |
+| --- | --- |
+| Capability versions | Prevents a tool name from silently changing behavior |
+| Tool catalog | Defines which aliases an agent can see and their JSON input contracts |
+| Workflow versions | Makes orchestration order, dependencies, skip gates, and outputs inspectable |
+| Dataset epochs | Pins the logical data contract a capability reads or writes |
+| Image digests | Connects an executable runtime to immutable build evidence |
+| Agent profiles | Pins model tier, reasoning effort, lifetime, and purpose |
+| Compatibility bindings | Keeps the public product stable while internals evolve |
+
+## Activation is fail-closed
+
+A candidate must present a signed conformance report and readiness evidence for manifests, pinned images, resources, datasets, tool schemas, health, and lineage. Activation uses an expected-predecessor compare-and-swap. If another change moved the pointer first, activation stops rather than overwriting it.
+
+After activation, the previous World drains. Existing runs stay pinned to it; new runs use the successor. Rollback moves the pointer to a retained predecessor and replays projections from the recorded watermark. No destructive schema downgrade is required.
+
+<Callout title="Current installation">
+  The completed transformation activates `qwatch.world.parity-complete@1`. The original wrapped system remains resolvable as `qwatch.world.legacy-wrapped@1` for evidence and controlled recovery; it is not erased.
+</Callout>
+
+## Does every capability create a World?
+
+No. Publishing a capability version adds a possible building block. A new World appears only when a composition needs different bindings.
+
+- Fixing documentation creates no World.
+- Publishing `compiler@2` creates a capability version, but does not activate it.
+- Replacing `compiler@1` with `compiler@2` for the installation creates a successor World.
+- Creating a temporary run-only tool creates a **run-scoped World**, leaving the installation World untouched.
+
+## Why this is useful
+
+World identity lets Qwatch answer questions that ordinary agent systems often cannot:
+
+- Exactly which tools could this model call?
+- Which implementation ran behind that alias?
+- Which policies and schemas validated it?
+- Can the system reproduce or audit the result later?
+- Can we activate a successor without corrupting work already in flight?
+- Can we roll back without deleting the failed experiment?
+
+## Source trail
+
+- `core-plane/src/world-activation.mjs` — staging, readiness, activation, run pins, and rollback.
+- `core-plane/src/postgres-preservation-store.mjs` — immutable World storage and active pointers.
+- `core-plane/src/bootstrap-m12-seal.mjs` — parity-complete World construction.
+- `docs/world-activation-operations.md` — operator activation and failure handling.
+- `docs/implementation-reports/M12-runtime-seal-completion.md` — final activation evidence.

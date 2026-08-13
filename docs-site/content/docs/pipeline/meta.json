@@ -1,5 +1,5 @@
 {
   "title": "Analysis pipeline",
   "description": "From repository intake to manifest assembly",
-  "pages": ["index"]
+  "pages": ["index", "lifecycle", "eight-phases", "adaptive-routing", "recovery", "outputs"]
 }

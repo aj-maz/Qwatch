@@ -1,0 +1,53 @@
+---
+title: Investigation lifecycle
+description: Follow a DAO from organization URL through immutable evidence, analysis, publication, and later revisions.
+---
+
+An analysis is a revision, not a mutable folder that Qwatch continuously edits. The run snapshots its evidence at the start and publishes a new immutable result at the end.
+
+<ArchitectureDiagram
+  caption="Repository changes or newly discovered evidence create successor runs; they never rewrite a completed baseline."
+  chart={`flowchart LR
+    URL["GitHub organization URL"] --> Discover["Discover + rank repositories"]
+    Discover --> Snapshot["Create DAO run + source snapshot"]
+    Snapshot --> Analyze["Eight checkpointed phases"]
+    Analyze --> Publish["Manifest + report + graph"]
+    Publish --> Current["Atomic latest-eligible pointers"]
+    NewEvidence["New repo / provider / commit"] --> Successor["Successor run"]
+    Publish --> Successor
+    Successor --> Analyze`}
+/>
+
+## 1. Organization discovery
+
+The onboarding API validates the GitHub organization URL, reads public organization/repository metadata, and excludes forks, archived, disabled, private, and empty repositories. It ranks likely contract, deployment, governance, subgraph, SDK, documentation, and application evidence.
+
+The organization is the DAO identity boundary; a repository URL is merely one evidence source. The same repository may contribute evidence to multiple DAOs.
+
+## 2. Run snapshot
+
+Starting analysis copies the selected enabled sources into `runEvidenceSources`. Each source has a role and workspace key. The run now owns a fixed evidence set even if the DAO’s repository configuration changes later.
+
+Intake resolves usable sources to full commits. Related repositories receive workspace-qualified paths; the primary contract source also keeps its compatibility location.
+
+## 3. Checkpointed execution
+
+The orchestrator leases work and proceeds through the canonical workflow. Every phase writes a content-hashed artifact and terminal checkpoint. Completed checkpoints with valid artifacts are reused after an interruption. A checkpoint whose file is missing is visibly rebuilt.
+
+## 4. Publication
+
+Assembly validates references across every phase, creates Manifest 1.3, a human report, a change diff, and a monitoring handoff. Graph construction publishes deterministic and enriched snapshots side by side and promotes only a completed eligible snapshot.
+
+Late completion cannot replace a newer eligible revision. Promotion is revision-monotonic and atomic.
+
+## 5. Successors, not mutation
+
+Adding a repository or re-verifying after a provider/compiler improvement creates a successor linked by parent and revision. Exact-evidence reverification may reuse immutable intake and extraction checkpoints, then resume at the first live trust gate.
+
+## Source trail
+
+- `agent-api/src/github-organization.mjs` — public organization discovery.
+- `convex/daoRuns.ts` — DAO/run/source snapshot lifecycle and retry/successor mutations.
+- `dao-orchestrator/src/server.mjs` — leases, checkpoint reuse, phase execution, and publication.
+- `shared/legacy-workflow.mjs` — canonical workflow contract.
+- `convex/knowledgeGraph.ts` — graph snapshot eligibility and promotion.

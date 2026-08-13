@@ -1,0 +1,75 @@
+---
+title: What is Fabric?
+description: Fabric is Qwatch’s disposable, isolated execution plane for capability code and untrusted repository work.
+---
+
+**Fabric** is where Qwatch lets code run without confusing execution power with system authority.
+
+Repository builds are adversarial by default: package scripts, compilers, analyzers, and generated projects may consume excessive resources or attempt network and filesystem access. Fabric gives this work a separate container universe with a narrow authenticated gateway.
+
+## The core rule
+
+> Core can describe, verify, back up, and reconstruct Fabric. Fabric cannot redefine Core truth.
+
+<ArchitectureDiagram
+  caption="Only the World Router crosses into the private Fabric control network. The agent and application possess no Docker authority."
+  chart={`flowchart LR
+    Agent["Agent API"] --> Router["World Router"]
+    subgraph Core["Core Plane"]
+      Router --> Records["World + ToolRun + objects"]
+    end
+    Router --> Gateway["Fabric Gateway"]
+    subgraph Fabric["Fabric Plane"]
+      Gateway --> Daemon["Rootless Docker daemon"]
+      Daemon --> Runner["Capability container"]
+    end
+    Runner -. bounded result .-> Router
+    Agent -. no Fabric credential .-x Daemon`}
+/>
+
+## Local development versus production
+
+<Tabs items={['Local Compose', 'Production host']}>
+  <Tab value="Local Compose">
+    Docker Compose starts an inner `docker:28-dind-rootless` daemon. Docker Desktop requires the outer fixture to be privileged so nested namespaces can start, but the inner daemon still runs rootless. It has private control and egress networks and publishes no host port.
+  </Tab>
+  <Tab value="Production host">
+    Core and Fabric run under distinct operating-system users with non-overlapping subordinate ID ranges, separate rootless Docker sockets and data roots, independent resource reserves, no shared Docker group, and site-specific firewall/quota policy.
+  </Tab>
+</Tabs>
+
+The local fixture models the logical boundary; it is not evidence that a privileged Docker-in-Docker service is the intended production architecture.
+
+## What a Fabric workload does not receive
+
+- A host or Core Docker socket.
+- Core database or object-store mounts.
+- ChatGPT/Codex credentials.
+- Convex service credentials.
+- Unrestricted RPC secrets.
+- Host bind mounts, devices, host namespaces, or host ports.
+- Ambient authority to create a new World.
+
+Workloads drop Linux capabilities, enable `no-new-privileges`, default to read-only roots, use declared named volumes, and receive explicit CPU, memory, and PID limits.
+
+## Where the repository runner lives
+
+The current repository runner is a versioned Fabric deployment named `qwatch-fabric/repository-runner:v1`. It clones and compiles public repository evidence, stores only its work/cache volume, and returns bounded artifacts through the authenticated gateway. Core verifies returned bytes and content hashes before treating them as immutable objects.
+
+## If Fabric disappears
+
+Core remains readable. Protected Fabric deployments have canonical manifests, image archives, volume registrations, and content-addressed snapshots in Core. Reconstruction imports the retained images, restores declared volumes, reconciles the exact stack, and appends a completion event.
+
+That is why Fabric is called **disposable**: losing it is an outage, not a loss of identity or evidence—provided the deployment was captured consistently.
+
+<Callout type="warn" title="Capture is an operational obligation">
+  Reconstruction refuses deployments with no protected image archive or with any registered durable volume lacking a snapshot. Replaceable does not mean magically backed up.
+</Callout>
+
+## Source trail
+
+- `compose.yaml` — local private Fabric topology and constraints.
+- `fabric-gateway/src/fabric-controller.mjs` — workload validation and reconciliation.
+- `fabric-gateway/src/docker-engine.mjs` — narrow rootless daemon operations.
+- `core-plane/src/fabric-recovery.mjs` — protected manifests, capture, and reconstruction.
+- `docs/rootless-fabric-operations.md` — production boundary and recovery procedure.

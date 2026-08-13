@@ -1,0 +1,70 @@
+---
+title: What is a Capability?
+description: A capability is a versioned unit of behavior with explicit contracts, authority, execution, and evidence.
+---
+
+A **Capability** is one bounded thing Qwatch knows how to do: search a pinned repository, compile contracts, probe a read-only RPC provider, assemble a manifest, or build another isolated runtime.
+
+The important word is not “function.” It is **contract**. A capability is useful because callers can inspect what goes in, what comes out, where it runs, what resources it may touch, and how a failure is represented.
+
+## Anatomy of a capability
+
+| Part | Question it answers |
+| --- | --- |
+| Identity and version | Which exact behavior is this? |
+| Input schema | What arguments are valid? |
+| Output and artifact contract | What durable result must it produce? |
+| Runtime image | Which executable bytes implement it? |
+| Resource scope | Which repositories, runs, datasets, or providers may it access? |
+| Policy and limits | Is it read-only? How large, long, or concurrent may it be? |
+| Failure contract | Does failure stop the workflow, yield uncertainty, or permit a fallback? |
+| Provenance | Who created it, from which inputs and build receipt? |
+
+## A tool call is not a direct function call
+
+An agent sees a friendly alias such as `repository_search`. The World Tool Gateway resolves that alias through the AgentRun’s pinned World, validates the JSON arguments, verifies the exact capability binding, creates a durable ToolRun, derives a scoped credential envelope, invokes the selected adapter, and records either a result object or a hashed error object.
+
+<ArchitectureDiagram
+  caption="A tool alias becomes an auditable capability run only after World resolution, schema validation, and authority scoping."
+  chart={`sequenceDiagram
+    participant A as AgentRun
+    participant G as World Tool Gateway
+    participant C as Core
+    participant F as Fabric capability
+    A->>G: repository_search(args)
+    G->>C: resolve pinned World + catalog
+    C-->>G: exact binding + policy
+    G->>G: validate schema and scope
+    G->>C: persist request + ToolRun
+    G->>F: scoped invocation
+    F-->>G: bounded result
+    G->>C: persist result + completion
+    G-->>A: result with toolRunId`}
+/>
+
+The model does not receive the Fabric token, database credentials, or direct runner credential. It receives only the alias and the response envelope allowed by the World.
+
+## Capability, tool, and workflow are different
+
+- A **capability** is versioned behavior.
+- A **tool alias** is an agent-facing name bound to one capability operation by a World.
+- A **workflow step** invokes a capability as part of an ordered recipe.
+- A **service** is a long-running deployment detail and may host one or more capabilities.
+
+This separation allows the same compiler capability to be used by deterministic workflow automation and by a bounded investigator tool without maintaining two implementations.
+
+## Current capability families
+
+Qwatch already models kernel, repository, RPC/chain, graph, manifest, dashboard, conversation, compatibility, Fabric, and recovery behavior as versioned families. Some execute as native Core cells; some are compatibility adapters around the existing service implementation. The World binding makes that distinction observable and replaceable.
+
+<Callout type="warn" title="Versioned does not mean automatically trusted">
+  A capability may be published without being activated. An installation successor requires conformance and readiness evidence; a run-local extension requires a verified Fabric image digest/build receipt and is scoped to that run.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/world-tool-gateway.mjs` — alias resolution, schema validation, ToolRuns, and scoped invocation.
+- `core-plane/src/bootstrap-tool-catalog.mjs` — compatibility tool contracts and bindings.
+- `core-plane/src/run-engine.mjs` — WorkflowRun, StepRun, and CapabilityRun invariants.
+- `dao-orchestrator/src/capabilities.mjs` — current compatibility capability implementations.
+- `shared/investigator-tools.mjs` — investigator-facing tool definitions.
