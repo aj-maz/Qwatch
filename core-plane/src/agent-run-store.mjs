@@ -344,3 +344,38 @@ export async function listRecoverableAgentRuns(store, { limit = 500 } = {}) {
   }
   return runs;
 }
+
+export async function listAgentRunActivity(store, { runId, limit = 100 } = {}) {
+  const scopeId = requiredString(runId, "activity runId");
+  const boundedLimit = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
+  const result = await store.pool.query(
+    `SELECT agent_run_id,parent_agent_run_id,root_agent_run_id,task_kind,profile_version,model_tier,resolved_model,reasoning_effort,status,started_at,checkpointed_at,completed_at,duration_ms,tool_lineage
+     FROM qwatch_core.agent_runs
+     WHERE scope_kind='run' AND scope_id=$1
+     ORDER BY GREATEST(started_at,COALESCE(checkpointed_at,started_at),COALESCE(completed_at,started_at)) DESC,agent_run_id
+     LIMIT $2`,
+    [scopeId, boundedLimit],
+  );
+  return result.rows.map((row) => ({
+    agentRunId: row.agent_run_id,
+    parentAgentRunId: row.parent_agent_run_id,
+    rootAgentRunId: row.root_agent_run_id,
+    taskKind: row.task_kind,
+    profileVersion: row.profile_version,
+    modelTier: row.model_tier,
+    resolvedModel: row.resolved_model,
+    reasoningEffort: row.reasoning_effort,
+    status: row.status,
+    startedAt: new Date(row.started_at).toISOString(),
+    checkpointedAt: row.checkpointed_at ? new Date(row.checkpointed_at).toISOString() : null,
+    completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+    durationMs: row.duration_ms == null ? null : Number(row.duration_ms),
+    toolLineage: boundedToolLineage(Array.isArray(row.tool_lineage) ? row.tool_lineage : []).slice(-12).map(({ type, server, tool, status, durationMs }) => ({
+      ...(type === undefined ? {} : { type }),
+      ...(server === undefined ? {} : { server }),
+      ...(tool === undefined ? {} : { tool }),
+      ...(status === undefined ? {} : { status }),
+      ...(durationMs === undefined ? {} : { durationMs }),
+    })),
+  }));
+}

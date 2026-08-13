@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { validateAgentRunUpdate } from "../src/agent-run-store.mjs";
+import { listAgentRunActivity, validateAgentRunUpdate } from "../src/agent-run-store.mjs";
 
 test("validates pinned AgentRun starts and bounded terminal telemetry", () => {
   const started = validateAgentRunUpdate({
@@ -34,4 +34,61 @@ test("rejects unpinned or malformed AgentRun lifecycle updates", () => {
   assert.throws(() => validateAgentRunUpdate({ ...finish, tokenUsage: { inputTokens: "secret" } }), /tokenUsage/);
   assert.throws(() => validateAgentRunUpdate({ ...finish, toolLineage: [{ type: "mcpToolCall", arguments: { secret: "no" } }] }), /toolLineage/);
   assert.throws(() => validateAgentRunUpdate({ ...finish, output: undefined }), /completed output/);
+});
+
+test("projects bounded run-scoped AgentRun activity without private lifecycle objects", async () => {
+  const queries = [];
+  const store = {
+    pool: {
+      async query(sql, values) {
+        queries.push({ sql, values });
+        return {
+          rows: [{
+            agent_run_id: "agent-run-child",
+            parent_agent_run_id: "agent-run-root",
+            root_agent_run_id: "agent-run-root",
+            task_kind: "system-repair-review",
+            profile_version: "qwatch.agent.integration-reviewer@1",
+            model_tier: "sol",
+            resolved_model: "gpt-fixture-sol",
+            reasoning_effort: "high",
+            status: "completed",
+            started_at: new Date("2026-08-13T01:00:00.000Z"),
+            checkpointed_at: new Date("2026-08-13T01:00:01.000Z"),
+            completed_at: new Date("2026-08-13T01:00:02.000Z"),
+            duration_ms: "2000",
+            tool_lineage: [{ itemId: "item-1", type: "mcpToolCall", server: "qwatch", tool: "run_get_context", status: "completed", durationMs: 40 }],
+            input_object_id: "must-not-leak",
+            output_object_id: "must-not-leak",
+            error_object_id: "must-not-leak",
+            thread_id: "must-not-leak",
+            turn_ids: ["must-not-leak"],
+            token_usage: { inputTokens: 99 },
+          }],
+        };
+      },
+    },
+  };
+  const activity = await listAgentRunActivity(store, { runId: "run-fixture", limit: 999 });
+  assert.deepEqual(queries[0].values, ["run-fixture", 200]);
+  assert.match(queries[0].sql, /scope_kind='run' AND scope_id=\$1/);
+  assert.deepEqual(activity, [{
+    agentRunId: "agent-run-child",
+    parentAgentRunId: "agent-run-root",
+    rootAgentRunId: "agent-run-root",
+    taskKind: "system-repair-review",
+    profileVersion: "qwatch.agent.integration-reviewer@1",
+    modelTier: "sol",
+    resolvedModel: "gpt-fixture-sol",
+    reasoningEffort: "high",
+    status: "completed",
+    startedAt: "2026-08-13T01:00:00.000Z",
+    checkpointedAt: "2026-08-13T01:00:01.000Z",
+    completedAt: "2026-08-13T01:00:02.000Z",
+    durationMs: 2000,
+    toolLineage: [{ type: "mcpToolCall", server: "qwatch", tool: "run_get_context", status: "completed", durationMs: 40 }],
+  }]);
+  assert.equal("threadId" in activity[0], false);
+  assert.equal("inputObjectId" in activity[0], false);
+  await assert.rejects(listAgentRunActivity(store, { runId: "bad\nrun" }), /activity runId/);
 });

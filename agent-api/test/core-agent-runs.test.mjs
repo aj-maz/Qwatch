@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getCoreRecoverableAgentRuns, postCoreAgentRunUpdate } from "../src/core-agent-runs.mjs";
+import { getCoreAgentRunActivity, getCoreRecoverableAgentRuns, postCoreAgentRunUpdate } from "../src/core-agent-runs.mjs";
 
 test("publishes authenticated AgentRun lifecycle updates", async () => {
   const requests = [];
@@ -35,4 +35,23 @@ test("loads authenticated recoverable AgentRun envelopes", async () => {
     },
   });
   assert.deepEqual(runs, [{ agentRunId: "agent-run-recovered" }]);
+});
+
+test("loads authenticated, run-scoped AgentRun activity", async () => {
+  const agents = await getCoreAgentRunActivity({
+    url: "http://core.invalid/internal/core/agent-runs",
+    token: "core-token",
+    runId: "run-fixture",
+    limit: 12,
+    fetchImpl: async (url, options) => {
+      assert.equal(url.searchParams.get("runId"), "run-fixture");
+      assert.equal(url.searchParams.get("limit"), "12");
+      assert.equal(options.method, "GET");
+      assert.equal(options.headers.authorization, "Bearer core-token");
+      return new Response(JSON.stringify({ agents: [{ agentRunId: "agent-run-fixture" }] }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.deepEqual(agents, [{ agentRunId: "agent-run-fixture" }]);
+  await assert.rejects(getCoreAgentRunActivity({ url: "http://core.invalid", token: "token" }), /runId/);
+  await assert.rejects(getCoreAgentRunActivity({ url: "http://core.invalid", token: "token", runId: "run", fetchImpl: async () => new Response("no", { status: 503 }) }), /HTTP 503/);
 });

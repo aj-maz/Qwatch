@@ -222,6 +222,7 @@ test("authenticates AgentRun lifecycle persistence through the Core boundary", a
       return { agentRunId: update.agentRunId, status: update.action === "start" ? "running" : update.status, worldRevisionId: LEGACY_WORLD_ID };
     },
     listAgentRuns: async () => [{ agentRunId: "agent-run-recovered", recoveryStatus: "waiting_recovery" }],
+    listAgentActivity: async (_store, options) => [{ agentRunId: "agent-run-active", ...options }],
   });
   router.markReady();
   const routerUrl = await listen(router.server);
@@ -235,6 +236,10 @@ test("authenticates AgentRun lifecycle persistence through the Core boundary", a
   const recovered = await fetch(`${routerUrl}/internal/core/agent-runs`, { headers: { authorization: "Bearer agent-run-token" } });
   assert.equal(recovered.status, 200);
   assert.deepEqual(await recovered.json(), { runs: [{ agentRunId: "agent-run-recovered", recoveryStatus: "waiting_recovery" }] });
+  assert.equal((await fetch(`${routerUrl}/internal/core/agent-runs/activity?runId=run-fixture`)).status, 401);
+  const activity = await fetch(`${routerUrl}/internal/core/agent-runs/activity?runId=run-fixture&limit=12`, { headers: { authorization: "Bearer agent-run-token" } });
+  assert.equal(activity.status, 200);
+  assert.deepEqual(await activity.json(), { agents: [{ agentRunId: "agent-run-active", runId: "run-fixture", limit: 12 }] });
 });
 
 test("authenticates World-pinned tool catalogs and compatibility calls", async () => {

@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
-import { listRecoverableAgentRuns, recordAgentRunUpdate } from "./agent-run-store.mjs";
+import { listAgentRunActivity, listRecoverableAgentRuns, recordAgentRunUpdate } from "./agent-run-store.mjs";
 import { publishRunnerArtifact } from "./fabric-runner.mjs";
 import { publishShadowMutation } from "./shadow-projection.mjs";
 import { isCompatibilityRoute } from "./compatibility-contract.mjs";
@@ -177,7 +177,7 @@ async function mirrorRequest({ store, worldRevisionId, correlationId, eventType,
   });
 }
 
-export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, toolGateway = null, fabricRecovery = null, fabricRunner = null, legacyWriteSeal = null }) {
+export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMirrorError = (error) => console.error(error), recordAgentRun = recordAgentRunUpdate, listAgentRuns = listRecoverableAgentRuns, listAgentActivity = listAgentRunActivity, toolGateway = null, fabricRecovery = null, fabricRunner = null, legacyWriteSeal = null }) {
   const upstream = new URL(upstreamUrl);
   let ready = false;
   let lastMirrorError = null;
@@ -407,6 +407,26 @@ export function createWorldRouter({ store, upstreamUrl, mirrorToken = null, onMi
         onMirrorError(error);
         response.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
         response.end(JSON.stringify({ error: "Core AgentRun recovery unavailable" }));
+      }
+      return;
+    }
+
+    if (request.method === "GET" && internalUrl.pathname === "/internal/core/agent-runs/activity") {
+      if (!mirrorToken || !constantTimeEqual(request.headers.authorization, `Bearer ${mirrorToken}`)) {
+        response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      try {
+        const runId = internalUrl.searchParams.get("runId");
+        const limit = Number(internalUrl.searchParams.get("limit") ?? 100);
+        const agents = await listAgentActivity(store, { runId, limit });
+        response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ agents }));
+      } catch (error) {
+        const status = /Invalid AgentRun/.test(error?.message ?? "") ? 400 : 503;
+        response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+        response.end(JSON.stringify({ error: status === 400 ? error.message : "Core AgentRun activity unavailable" }));
       }
       return;
     }

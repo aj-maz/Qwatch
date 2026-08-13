@@ -19,6 +19,7 @@ import {
 } from "./dashboard-dsl.mjs";
 import { discoverGithubOrganization } from "./github-organization.mjs";
 import { SystemRepairController } from "./system-repair.mjs";
+import { getCoreAgentRunActivity } from "./core-agent-runs.mjs";
 import { postCoreShadowDocuments } from "./core-shadow.mjs";
 import {
   agentRpcMessage,
@@ -508,6 +509,46 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && url.pathname === "/dashboards/catalog") {
       await requireAccount();
       sendJson(response, 200, publicCatalog());
+      return;
+    }
+
+    const agentActivityMatch = url.pathname.match(/^\/bootstrap\/runs\/([^/]+)\/agent-activity$/);
+    if (request.method === "GET" && agentActivityMatch) {
+      await requireAccount();
+      const runId = agentActivityMatch[1];
+      const runDetails = await convex.query(api.daoRuns.get, { runId });
+      if (!runDetails) throw new HttpError(404, "Selected DAO analysis run was not found");
+      const agents = await getCoreAgentRunActivity({
+        url: process.env.CORE_AGENT_RUN_URL,
+        token: coreShadowToken,
+        runId,
+      });
+      sendJson(response, 200, {
+        generatedAt: new Date().toISOString(),
+        run: {
+          status: runDetails.run.status,
+          currentPhase: runDetails.run.currentPhase ?? null,
+          progress: runDetails.run.progress,
+          attempt: runDetails.run.attempt,
+          updatedAt: runDetails.run.updatedAt,
+        },
+        phases: runDetails.phases.map((phase) => ({
+          name: phase.name,
+          status: phase.status,
+          attempt: phase.attempt,
+          startedAt: phase.startedAt ?? null,
+          completedAt: phase.completedAt ?? null,
+          updatedAt: phase.updatedAt,
+        })),
+        events: runDetails.events.slice(-30).map((event) => ({
+          sequence: event.sequence,
+          kind: event.kind,
+          phase: event.phase ?? null,
+          message: event.message,
+          createdAt: event.createdAt,
+        })),
+        agents,
+      });
       return;
     }
 

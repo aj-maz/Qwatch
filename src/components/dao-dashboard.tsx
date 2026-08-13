@@ -32,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { AgentActivityPanel } from "@/components/agent-activity-panel";
 
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>;
 type FeedbackSchema = {
@@ -723,11 +724,20 @@ export function DaoDashboard({
     }
   }
 
-  if (payload === undefined) return <div className="grid min-h-0 flex-1 place-items-center"><LoaderCircle className="size-5 animate-spin text-muted-foreground" /></div>;
+  if (payload === undefined) return (
+    <section className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-5">
+        <AgentActivityPanel runId={runId} request={request} />
+        <div className="grid min-h-32 place-items-center"><LoaderCircle className="size-5 animate-spin text-muted-foreground" /></div>
+      </div>
+    </section>
+  );
   if (!payload?.dashboard) {
     return (
-      <section className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-5 py-10">
-        <Card className="w-full max-w-xl">
+      <section className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-4 py-6 sm:px-6">
+        <div className="mx-auto max-w-7xl space-y-5">
+          <AgentActivityPanel runId={runId} request={request} />
+          <Card className="mx-auto w-full max-w-xl">
           <CardHeader className="text-center">
             <LayoutDashboard className="mx-auto size-6" />
             <CardTitle className="text-xl">Compose an operational dashboard</CardTitle>
@@ -744,7 +754,8 @@ export function DaoDashboard({
           </Button>
           {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
           </CardContent>
-        </Card>
+          </Card>
+        </div>
       </section>
     );
   }
@@ -774,6 +785,8 @@ export function DaoDashboard({
         </div>
 
         {error ? <Alert variant="destructive" className="mt-5"><AlertDescription>{error}</AlertDescription></Alert> : null}
+
+        <div className="mt-5"><AgentActivityPanel runId={runId} request={request} /></div>
 
         <SituationSummary blocks={payload.blocks} openQuestions={payload.inputRequests.length} />
 
