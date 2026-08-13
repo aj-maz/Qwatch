@@ -1,0 +1,64 @@
+---
+title: Clean bootstrap
+description: Remove Qwatch product state and rebuild from zero while keeping the existing ChatGPT device authorization.
+---
+
+There are two different resets. Choose deliberately: a normal restart preserves everything; a product-data reset removes databases, objects, artifacts, and Fabric state but keeps the `codex-home` authentication volume.
+
+## Preserve authentication, erase product data
+
+<Callout type="warn" title="Destructive and not recoverable without backups">
+  The following procedure permanently deletes local Qwatch analysis data, Core history, Convex data, generated admin configuration, repository workspaces, and Fabric images/volumes. It intentionally does not delete `qwatch_codex-home`.
+</Callout>
+
+First stop the stack:
+
+```bash
+docker compose down
+```
+
+Confirm the exact targets:
+
+```bash
+docker volume ls --filter label=com.docker.compose.project=qwatch
+```
+
+Then remove only the product-state volumes:
+
+```bash
+docker volume rm \
+  qwatch_core-postgres-data \
+  qwatch_core-objects \
+  qwatch_postgres-data \
+  qwatch_convex-data \
+  qwatch_convex-config \
+  qwatch_analysis-data \
+  qwatch_repo-work \
+  qwatch_fabric-daemon-data
+```
+
+Do **not** remove `qwatch_codex-home`. `qwatch_node-modules` is only a dependency cache and may be retained or removed independently.
+
+Start from zero:
+
+```bash
+docker compose up --build
+```
+
+## Verify the bootstrap
+
+1. Wait for `docker compose ps` to show healthy long-running services and successful one-shot initializers.
+2. Open `http://localhost:5475`; it should reuse ChatGPT authentication.
+3. Check `http://localhost:4500/health/ready`; it should report a non-null active World and healthy dependencies.
+4. Submit a small public GitHub organization and confirm intake starts only after the Fabric runner initializer completes.
+
+## Full reset, including authentication
+
+`docker compose down --volumes` removes **all** named Compose volumes, including `qwatch_codex-home`. Use it only when you also intend to sign in again.
+
+## Source trail
+
+- `compose.yaml` — canonical volume identities and boot dependencies.
+- `scripts/validate-bootstrap-compose.mjs` — clean-bootstrap readiness contract.
+- `agent-api/src/codex-app-server.mjs` — Codex credential home and authentication lifecycle.
+- `docs/migration-baseline-operations.md` — capture and restore planning before destructive work.

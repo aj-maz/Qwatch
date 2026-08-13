@@ -60,7 +60,7 @@ for (const absolute of metaFiles) {
 }
 
 for (const document of documents) {
-  if (/^(concepts|architecture|pipeline)\//.test(document.relative) && !document.relative.endsWith("index.mdx") && !document.value.includes("## Source trail")) {
+  if (/^(concepts|architecture|pipeline|extending|operations|reference)\//.test(document.relative) && !document.relative.endsWith("index.mdx") && !document.value.includes("## Source trail")) {
     errors.push(`${document.relative}: deep technical page is missing a source trail`);
   }
   for (const match of document.value.matchAll(/href=["'](\/docs(?:\/[^"'#?]*)?)["']/g)) {

@@ -3,6 +3,22 @@ title: Reference index
 description: Exact names and contracts for readers who already have the mental model.
 ---
 
-Reference pages are deliberately last in the learning hierarchy. They will provide compact service, record, workflow-state, security-boundary, environment, and glossary tables with links to the normative transformation specification and implementation reports.
+Reference pages are deliberately last in the learning hierarchy. They provide compact service, record, workflow-state, security-boundary, and terminology tables with links to the normative transformation specification and implementation reports.
 
-For now, the repository’s normative source is `docs/capability-os-transformation-spec.md` and operational details live in the existing `docs/*-operations.md` files.
+<Cards>
+  <Card title="Services" href="/docs/reference/services" description="Ports, responsibilities, authority, and durable storage." />
+  <Card title="Records" href="/docs/reference/records" description="Worlds, runs, events, objects, catalogs, resources, and projections." />
+  <Card title="State machines" href="/docs/reference/state-machines" description="Legal workflow, step, capability, AgentRun, and compatibility states." />
+  <Card title="Security boundaries" href="/docs/reference/security-boundaries" description="Credentials, networks, mounts, and forbidden trust shortcuts." />
+  <Card title="Glossary" href="/docs/reference/glossary" description="Exact Qwatch vocabulary in one place." />
+</Cards>
+
+## Normative sources
+
+The architecture contract is `docs/capability-os-transformation-spec.md`. Operational details live in the repository’s `docs/*-operations.md` files. These public pages explain and index those sources; if wording conflicts, implementation invariants and the normative specification take precedence.
+
+## Source trail
+
+- `docs/capability-os-transformation-spec.md` — normative transformation contract.
+- `docs/implementation-reports/` — milestone outcomes and verification evidence.
+- `compose.yaml` and `compose.production.yaml` — concrete runtime topologies.

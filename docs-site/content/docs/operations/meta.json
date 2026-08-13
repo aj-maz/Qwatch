@@ -1,5 +1,5 @@
 {
   "title": "Operate Qwatch",
   "description": "Run, inspect, recover, and troubleshoot",
-  "pages": ["index"]
+  "pages": ["index", "local-development", "clean-bootstrap", "observability", "troubleshooting", "production-and-recovery"]
 }

@@ -1,0 +1,55 @@
+---
+title: Records and authority
+description: The durable identities Qwatch uses to explain configuration, execution, evidence, and derived delivery state.
+---
+
+## Configuration and code
+
+| Record | Meaning |
+| --- | --- |
+| `WorldRevision` | Immutable lockfile binding exact capability, workflow, profile, schema, dataset, image, and tool-catalog versions |
+| Active World pointer | Atomic, scoped choice used only for new work |
+| Catalog version | Immutable version of a capability, workflow, agent profile, schema, dataset, image, deployment, or tool catalog |
+| Resource | Opaque reference to runtime authority such as an RPC provider; secrets are protected separately |
+
+## Execution
+
+| Record | Meaning |
+| --- | --- |
+| `WorkflowRun` | Durable objective and ordered execution pinned to one World |
+| `StepRun` | One workflow step with input hash, attempt, image/capability version, and immutable outputs/errors |
+| `CapabilityRun` | Direct bounded capability invocation, optionally linked to an AgentRun/tool alias |
+| `AgentRun` | One model-backed task with profile, World, scope, context, lineage, and terminal status |
+| `ToolRun` | One alias invocation with validated request, resolved binding, scoped authority, and result/error object |
+
+## Evidence and history
+
+| Record | Meaning |
+| --- | --- |
+| Object | Content-addressed immutable bytes plus media type and provenance |
+| Event | Ordered append-only fact pointing to payload objects and causal/correlation lineage |
+| Transition | Validated state change recorded as both native row and event/object evidence |
+| Dataset epoch | Logical version/watermark of durable or derived data |
+| Fabric deployment bundle | Manifest, images, volume identities, snapshots, and reconstruction events |
+
+## Product compatibility
+
+| Record | Role |
+| --- | --- |
+| DAO and evidence source | User-facing protocol workspace and repository membership |
+| DAO run and phase | Existing reactive analysis progress contract |
+| Artifact/manifest/report/diff | Compatibility outputs linked to exact run and evidence |
+| Graph snapshot/node/edge | Side-by-side built, atomically promoted knowledge projection |
+| Conversation/message | Durable rolling memory around disposable Codex execution contexts |
+
+<Callout type="info" title="Authority test">
+  If deleting a record prevents Qwatch from explaining or reconstructing history, it belongs in Core or protected evidence. If it can be deterministically rebuilt at a watermark, it is a projection or cache.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/schema.sql` — native PostgreSQL record definitions.
+- `core-plane/src/postgres-preservation-store.mjs` — object, event, catalog, and World invariants.
+- `core-plane/src/run-engine.mjs` — native execution records.
+- `convex/schema.ts` — current compatibility projection schema.
+- `docs/capability-os-transformation-spec.md` — authority rules.

@@ -1,5 +1,5 @@
 {
   "title": "Reference",
   "description": "Exact services, records, states, and terminology",
-  "pages": ["index"]
+  "pages": ["index", "services", "records", "state-machines", "security-boundaries", "glossary"]
 }

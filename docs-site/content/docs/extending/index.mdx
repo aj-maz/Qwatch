@@ -18,3 +18,21 @@ The contributor handbook will cover the full lifecycle:
 <Callout type="warn" title="Current scope">
   Qwatch has a working run-local self-extension primitive and versioned capability infrastructure. It does not currently let every ordinary DAO analysis invent and activate arbitrary production capabilities on its own.
 </Callout>
+
+<Cards>
+  <Card title="Capability lifecycle" href="/docs/extending/capability-lifecycle" description="Follow an idea from contract to immutable version and safe activation." />
+  <Card title="Build a capability" href="/docs/extending/build-a-capability" description="Use the contributor checklist and test pyramid." />
+  <Card title="Self-extension" href="/docs/extending/self-extension" description="See exactly what the agent can create today—and what remains deliberately gated." />
+  <Card title="External systems" href="/docs/extending/external-systems" description="Add Neo4j or another database without creating hidden authority." />
+</Cards>
+
+## Choose the smallest extension
+
+Before creating a capability, ask whether a schema, workflow composition, dataset projection, or existing tool binding already solves the problem. A new runtime image is appropriate only when the behavior needs executable code or a distinct resource boundary.
+
+## Source trail
+
+- `core-plane/src/postgres-preservation-store.mjs` — immutable catalog versions and World revisions.
+- `core-plane/src/world-tool-gateway.mjs` — tool resolution and execution contract.
+- `core-plane/src/run-local-self-extension.mjs` — current run-scoped extension fixture.
+- `docs/capability-os-transformation-spec.md` — normative capability and activation model.

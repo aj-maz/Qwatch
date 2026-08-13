@@ -1,6 +1,6 @@
 # Agent documentation system plan
 
-Status: in progress — M1 and M2 complete
+Status: complete — M1, M2, and M3 delivered
 
 ## Audience and writing contract
 
@@ -47,13 +47,13 @@ Every conceptual page starts with plain language, introduces exact system vocabu
 
 ### M3 — Contributor and operator handbook
 
-- [ ] Document capability creation, testing, publication, activation, and rollback.
-- [ ] Explain external databases as capability-owned projections rather than hidden authority.
-- [ ] Add local setup, clean bootstrap, common failure modes, and inspection workflows.
-- [ ] Add service, record, state-machine, security-boundary, and glossary reference pages.
-- [ ] Add project-level commands and Compose integration for running the docs.
-- [ ] Run the full Qwatch baseline plus docs-specific validation and build.
-- [ ] Commit the milestone with an implementation report.
+- [x] Document capability creation, testing, publication, activation, and rollback.
+- [x] Explain external databases as capability-owned projections rather than hidden authority.
+- [x] Add local setup, clean bootstrap, common failure modes, and inspection workflows.
+- [x] Add service, record, state-machine, security-boundary, and glossary reference pages.
+- [x] Add project-level commands and Compose integration for running the docs.
+- [x] Run the full Qwatch baseline plus docs-specific validation and build.
+- [x] Commit the milestone with an implementation report.
 
 ## Content quality gates
 

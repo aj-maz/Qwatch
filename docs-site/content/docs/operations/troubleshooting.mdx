@@ -1,0 +1,50 @@
+---
+title: Troubleshooting
+description: Diagnose common Qwatch failures by symptom without erasing the evidence needed to explain them.
+---
+
+## Organization intake fails immediately
+
+Check `agent-api`, `world-router`, `dao-orchestrator`, and Fabric initializer logs. The app should not admit work until the protected repository runner is reconciled. Confirm the URL is a public GitHub organization URL—not a repository or user URL—and look for GitHub rate-limit responses.
+
+If the stack was just reset, wait for `fabric-runner-init` to exit successfully. A failure here is infrastructure readiness, not evidence that the organization is invalid.
+
+## Run stays queued
+
+Check `docker compose ps`, then DAO orchestrator logs. A queued run needs an unexpired worker lease and healthy Convex. The orchestrator resumes from durable checkpoints after worker interruption; do not create duplicate runs merely because progress pauses briefly.
+
+## Run fails in one phase
+
+Read the phase error and preceding ordered events. Required phase errors are terminal for that attempt and need an explicit retry after the cause is fixed. Missing RPC, analyzer, or semantic evidence may instead produce a warning, uncertainty, skipped phase, or partial run according to the contract.
+
+## Model says its context is missing or exhausted
+
+Conversation memory lives durably outside the Codex thread. The Agent Broker replaces a lost/exhausted context once and retries with the rolling summary, recent turns, selected-run orientation, and the same tool catalog. If a fresh context also exhausts, the request returns an explicit recoverable error; retry later rather than deleting conversation data.
+
+## Repository checkout or compilation fails
+
+Inspect runner logs without exposing the runner token. Confirm the repository is public, its pinned commit exists, and the build fits network/resource policy. Compilation failure is evidence: the run may continue with lower-confidence repository facts when the phase contract permits it.
+
+## Fabric is unavailable
+
+Core should remain readable. Inspect Fabric daemon and gateway health, then validate the rootless daemon reports the dedicated data root. Do not mount the host Docker socket into the agent as a shortcut. If durable Fabric state is lost, use the protected reconstruction workflow.
+
+## UI data disagrees with Core
+
+Treat Core as authority and Convex as a projection. Inspect the shadow comparison/watermark. Replay or rebuild the projection; never patch both stores manually until they “look equal.”
+
+## Readiness reports the wrong World
+
+Stop admitting new work. Inspect the active pointer and activation event before changing anything. Existing runs are intentionally pinned to older Worlds. Installation rollback is a compare-and-swap pointer operation, not deletion or in-place edits.
+
+## Before a destructive reset
+
+Capture logs, run/correlation IDs, World revision, relevant object IDs/hashes, and the output of `docker compose ps`. If the state matters, follow the migration baseline capture plan before removing volumes.
+
+## Source trail
+
+- `scripts/validate-bootstrap-compose.mjs` — startup admission dependencies.
+- `dao-orchestrator/src/server.mjs` — leasing, checkpoint reuse, and phase failure handling.
+- `agent-api/src/agent-broker.mjs` — context recovery behavior.
+- `docs/rootless-fabric-operations.md` — Fabric diagnosis and reconstruction.
+- `docs/shadow-projection-operations.md` — divergence diagnosis.

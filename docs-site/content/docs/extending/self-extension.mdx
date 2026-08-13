@@ -1,0 +1,58 @@
+---
+title: Self-extension
+description: Understand the proven run-local extension primitive and the safety gates between generating code and trusting it.
+---
+
+Qwatch can prove the core mechanics of creating and immediately using a new capability inside one run. It cannot yet decide, implement, validate, and promote arbitrary production capabilities during every ordinary DAO analysis.
+
+## What exists today
+
+The M12 completion fixture creates an echo capability with:
+
+1. a JSON schema object;
+2. a run-scoped dataset manifest;
+3. a verified Fabric image digest and build receipt;
+4. a capability manifest;
+5. a new tool catalog containing the alias;
+6. a child World scoped to one run;
+7. a run-local active pointer and provenance receipt.
+
+A child AgentRun pinned to that child World can resolve and call the new alias immediately. The installation World and unrelated runs do not change.
+
+<ArchitectureDiagram
+  caption="Self-extension creates a child World for the current run. It does not create a new global World for every capability version."
+  chart={`flowchart TB
+    Parent["Installation World"] --> Run["Run starts; parent pin"]
+    Run --> Builder["Bounded extension builder"]
+    Builder --> Objects["Schema + image + dataset + capability + catalog"]
+    Objects --> Child["Run-scoped child World"]
+    Child --> Pointer["Active only for this run"]
+    Pointer --> Agent["Child AgentRun sees new tool"]
+    Parent --> Other["Other runs remain unchanged"]`}
+/>
+
+## Why a child World appears
+
+An executable capability alone is not enough. The agent needs a coherent catalog, schemas, dataset bindings, and image digest. The child World packages those exact versions for the run. Multiple capabilities can be composed into one candidate World; there is no rule that every capability must create a global World.
+
+## What remains gated
+
+- translating an arbitrary discovered need into a safe contract;
+- generating non-fixture implementation code and tests;
+- independently judging conformance and security evidence;
+- granting new outbound services or credentials;
+- promoting a run-local result to the installation World;
+- rolling out a production deployment without operator policy.
+
+These are product and trust decisions, not missing syntax. The architecture provides the records and isolation needed to implement them without giving the model silent permanent authority.
+
+## Safe future loop
+
+A generalized builder should propose a contract, build only in Fabric, run adversarial and recovery tests, publish a **candidate**, request the policy level of approval appropriate to its effects, and activate through the same atomic World controller. Failed candidates remain inspectable but inactive.
+
+## Source trail
+
+- `core-plane/src/run-local-self-extension.mjs` — current fixture implementation.
+- `core-plane/test/m12-completion.test.mjs` — immediate child-AgentRun invocation proof.
+- `core-plane/src/runtime-seal.mjs` — completion requirement for run-local self-extension.
+- `docs/implementation-reports/M12-runtime-seal-completion.md` — milestone evidence and scope.

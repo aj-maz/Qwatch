@@ -1,0 +1,59 @@
+---
+title: Build a capability
+description: A practical contributor checklist for implementing and proving a bounded Qwatch capability.
+---
+
+Start from the contract and its threat model. The image and adapter come later.
+
+## Design checklist
+
+1. **Name the operation.** Use a stable capability ID and a narrow verb such as `search`, `compile`, or `snapshot`.
+2. **Classify effects.** Mark it read-only, append-only, reversible, or externally mutating. External mutation needs an explicit product policy and approval boundary.
+3. **Define schemas.** Reject unknown fields, cap arrays and strings, and make failure data machine-readable.
+4. **Declare authority.** List exact datasets, resources, outbound hosts, credential scopes, and filesystem mounts.
+5. **Define durability.** Say which results become Core objects, which are reconstructable projections, and which are disposable cache.
+6. **Choose failure semantics.** Decide whether the workflow fails, becomes partial, records uncertainty, or takes a bounded fallback.
+
+## Implementation shape
+
+A production capability normally needs:
+
+| Artifact | Purpose |
+| --- | --- |
+| Input/output schemas | Validation at the trust boundary |
+| Capability manifest | Version, operations, image, policy, and resource contract |
+| Runtime image | Reproducible executable bytes identified by digest |
+| Adapter | Finite transport between World Tool Gateway and the runtime |
+| Dataset manifest | Logical identity and reconstruction rules for durable derived state |
+| Tool catalog entry | Optional agent-facing alias and annotations |
+| Tests and build receipt | Evidence that the candidate meets its contract |
+
+## Test pyramid
+
+- **Pure tests:** schema edge cases, canonicalization, bounds, and deterministic output.
+- **Adapter contract tests:** authentication, exact envelopes, timeouts, result/error objects, and redaction.
+- **Isolation tests:** no undeclared mounts, credentials, ports, namespaces, or Docker authority.
+- **Recovery tests:** rebuild from declared objects/snapshots; reject incomplete recovery bundles.
+- **World tests:** alias resolution uses the invoking AgentRun’s pin and never a mutable global shortcut.
+- **Journey tests:** a real caller receives the intended result and provenance through the public boundary.
+
+## Review questions
+
+- Can the output be independently traced to inputs and implementation version?
+- Could this code write to Core, a projection, or an external service without a declared event?
+- Does a retry duplicate an external effect?
+- What happens if the container dies after work but before publication?
+- Can an old pinned run still execute after a successor activates?
+- Can the capability be removed without losing the ability to explain historical results?
+
+<Callout type="warn" title="No hidden ambient authority">
+  Do not pass broad environment files, host Docker sockets, database superuser credentials, or the Core object root into capability containers. Add a narrow adapter or scoped resource instead.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/world-tool-gateway.mjs` — validation, ToolRun creation, and scoped invocation.
+- `fabric-gateway/src/fabric-controller.mjs` — build and workload limits.
+- `fabric-gateway/test/operator-isolation.test.mjs` — infrastructure isolation assertions.
+- `core-plane/test/world-tool-gateway.test.mjs` — pinned alias resolution tests.
+- `docs/rootless-fabric-operations.md` — local and production Fabric boundaries.

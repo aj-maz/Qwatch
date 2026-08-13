@@ -1,0 +1,68 @@
+---
+title: State machines
+description: Legal transitions and terminal states for native runs, agent execution, and the compatibility analysis pipeline.
+---
+
+State changes are validated. Callers cannot jump from one arbitrary string to another or rewrite a terminal record.
+
+## Native workflow
+
+```text
+queued → waiting_dependency | running | failed | cancelled
+waiting_dependency → queued | running | failed | cancelled
+running → waiting_agent | waiting_input | completed | partial | failed | cancelled
+waiting_agent → running | failed | cancelled
+waiting_input → running | failed | cancelled
+```
+
+Terminal: `completed`, `partial`, `failed`, `cancelled`.
+
+## Native step
+
+```text
+pending → ready | skipped | cancelled
+ready → running | skipped | cancelled
+running → completed | skipped | failed | cancelled
+```
+
+Terminal: `completed`, `skipped`, `failed`, `cancelled`. Completion requires at least one immutable output object. Failure requires an immutable error object.
+
+## Native capability invocation
+
+```text
+queued → running | failed | cancelled
+running → completed | failed | cancelled
+```
+
+Terminal: `completed`, `failed`, `cancelled`. Completion requires a result object; failure requires an error object.
+
+## AgentRun
+
+Agent execution records progress through queued/running/waiting and recovery-aware states. Durable terminal statuses are `completed`, `interrupted`, `failed`, and `escalated`. An interrupted model process can be recovered because the task contract, World pin, inputs, and lineage exist outside its transient thread.
+
+## Compatibility DAO run
+
+The current product projection uses `queued`, `running`, `waiting_for_input`, `completed`, `failed`, and `cancelled`. Each of the eight phases uses `pending`, `running`, `completed`, `skipped`, or `failed`.
+
+<ArchitectureDiagram
+  caption="The compatibility statuses remain user-visible while native WorkflowRun, StepRun, CapabilityRun, and AgentRun transitions preserve the deeper execution lineage."
+  chart={`flowchart LR
+    Q["queued"] --> R["running"]
+    R --> W["waiting_for_input"]
+    W --> R
+    R --> C["completed"]
+    R --> F["failed"]
+    Q --> X["cancelled"]
+    R --> X`}
+/>
+
+<Callout type="warn" title="Retry creates history">
+  A retry increments an attempt or creates a successor run according to the workflow. It does not erase the failed transition or mutate immutable inputs.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/run-engine.mjs` — exact native transition tables and output/error invariants.
+- `core-plane/src/agent-run-store.mjs` — AgentRun terminal statuses and recovery selection.
+- `convex/schema.ts` and `convex/daoRuns.ts` — compatibility run/phase states.
+- `dao-orchestrator/src/server.mjs` — phase execution, checkpoint reuse, and retry behavior.

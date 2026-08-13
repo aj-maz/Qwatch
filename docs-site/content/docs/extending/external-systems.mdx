@@ -1,0 +1,56 @@
+---
+title: External databases and systems
+description: Let a capability use Neo4j, a vector store, or another service without turning it into an invisible source of truth.
+---
+
+Qwatch is not limited to PostgreSQL. A capability may use Neo4j, a vector database, an indexer, object storage, or a remote API when the workload justifies it. The boundary is architectural: **Core remains the durable authority; the external system is a declared resource or rebuildable projection.**
+
+## The projection rule
+
+If Neo4j accelerates graph traversal, its nodes and edges should be derived from immutable graph objects/events at a recorded watermark. Losing Neo4j must not erase the evidence, World bindings, or history needed to rebuild it.
+
+<ArchitectureDiagram
+  caption="Core owns identity and provenance. A capability materializes a query-optimized database and publishes only bounded results with a source watermark."
+  chart={`flowchart TB
+    Core["Core events + immutable objects"] --> Projector["Versioned projection capability"]
+    Projector --> DB[("Neo4j / vector DB / index")]
+    DB --> Query["Bounded query capability"]
+    Query --> Result["Result + source watermark + provenance"]
+    Result -. recorded lineage .-> Core
+    Core -. reconstructs .-> Projector`}
+/>
+
+## Required declarations
+
+| Concern | Required contract |
+| --- | --- |
+| Logical identity | Versioned dataset ID, schema/epoch, and owning capability |
+| Authority | Source objects/events and the watermark applied |
+| Deployment | Exact image/service version, resources, networks, and health contract |
+| Secrets | Opaque protected resource references; never durable plaintext or model-visible URLs |
+| Durability | Rebuild recipe or protected snapshot/restore procedure |
+| Consistency | Idempotent writes, replay behavior, and partial-update handling |
+| Results | Bounded response plus dataset version/watermark and ToolRun lineage |
+| Lifecycle | Upgrade, rollback, garbage collection, and compatibility policy |
+
+## Choose rebuild or snapshot
+
+- Use **rebuild from Core** when all state is derived and recomputation is acceptable.
+- Use **protected snapshots** when the service holds expensive derived indexes or capability-owned durable state. Register every durable volume/dataset and test total-loss restoration.
+- Use a **managed external service adapter** when local Fabric cannot own the deployment. The adapter must still scope credentials, record provider identity without leaking secrets, and prove backup/reconstruction or deterministic rehydration.
+
+## Current graph decision
+
+The current product keeps its canonical queryable graph in the Convex compatibility projection. That avoids operational complexity while traversal needs are modest. Neo4j is a reasonable future projection when measured workloads justify it; it should not replace Core provenance or become the only copy of graph truth.
+
+<Callout type="warn" title="A database is not a permission shortcut">
+  Giving a container a database URL does not make its writes safe. Route access through a capability contract, scope credentials to one dataset, and record the source watermark and ToolRun that caused each durable change.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/fabric-recovery.mjs` — deployment, image, volume, snapshot, and reconstruction records.
+- `core-plane/src/shadow-projection.mjs` — rebuildable projection and comparison pattern.
+- `dao-orchestrator/src/graph.mjs` — current graph snapshot construction and promotion.
+- `docs/rootless-fabric-operations.md` — protected capture and total-loss recovery.
+- `docs/capability-os-transformation-spec.md` — dataset/resource authority model.

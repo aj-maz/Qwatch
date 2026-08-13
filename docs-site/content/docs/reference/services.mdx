@@ -1,0 +1,52 @@
+---
+title: Services
+description: Concrete local services, ports, responsibilities, dependencies, and authority boundaries.
+---
+
+## Host-visible surfaces
+
+| Service | Host port | Responsibility | Durable state |
+| --- | ---: | --- | --- |
+| `app` | `5475` | React product and Convex function deployment in development | none directly |
+| `docs` | `5476` | Public Fumadocs handbook | none |
+| `world-router` | `4500` | Public API compatibility, World pinning, readiness, Core journal | Core stores via private connection |
+| `convex-backend` | `33210`, `33211` | Reactive compatibility API and site endpoint | `convex-data` + PostgreSQL |
+| `convex-dashboard` | `6791` | Local Convex administration UI | none |
+| `postgres` | `5433` | Convex development PostgreSQL | `postgres-data` |
+
+The production overlay removes development administration surfaces. Internal port numbers below exist only on Compose networks.
+
+## Internal control and execution
+
+| Service | Internal port | Responsibility | Key boundary |
+| --- | ---: | --- | --- |
+| `core-postgres` | `5432` | Authoritative Core metadata, events, pointers, runs, registries | not host-published |
+| `agent-api` | `4500` | Codex authentication, Agent Broker, conversations, model tasks | owns `codex-home`; no Fabric network |
+| `dao-orchestrator` | `4700` | Compatibility eight-phase leasing and capability registry | runner access only through router |
+| `fabric-gateway` | `4800` | Finite authenticated Fabric control interface | no host port, mounts, or model credential |
+| `fabric-daemon` | `2375` | Isolated rootless Docker universe | private control network; separate data root |
+| `repo-runner` | `4600` | Compatibility checkout/build/analyzer runtime | isolated network, no Core/Convex/Codex/RPC credentials |
+
+## One-shot services
+
+| Service | Purpose |
+| --- | --- |
+| `convex-key-init` | Generate a local Convex admin key into a protected volume |
+| `convex-init` | Deploy functions and configure service authentication |
+| `fabric-runner-init` | Build and reconcile the fixed repository runner in Fabric |
+
+The application depends on successful completion of the initialization gates. This prevents accepting repository work before its backend functions and runner exist.
+
+## Network map
+
+- `default` carries normal application and compatibility traffic.
+- `repo-runner-net` isolates the retained outer compatibility runner from general services.
+- `fabric-control` is internal and connects only World Router, Fabric Gateway, and Fabric daemon.
+- `fabric-egress` gives only Fabric workloads the ability to pull images or reach declared outbound services.
+
+## Source trail
+
+- `compose.yaml` — local services, ports, volumes, networks, dependencies, and health checks.
+- `compose.production.yaml` — production removals, secrets, and recovery profiles.
+- `scripts/validate-fabric-compose.mjs` — Fabric isolation assertions.
+- `scripts/validate-bootstrap-compose.mjs` — one-shot ordering assertions.

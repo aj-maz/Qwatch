@@ -1,5 +1,5 @@
 {
   "title": "Extend Qwatch",
   "description": "Create and evolve bounded capabilities",
-  "pages": ["index"]
+  "pages": ["index", "capability-lifecycle", "build-a-capability", "self-extension", "external-systems"]
 }

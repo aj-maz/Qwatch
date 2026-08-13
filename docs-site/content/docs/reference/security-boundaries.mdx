@@ -1,0 +1,55 @@
+---
+title: Security boundaries
+description: Who may hold each credential, network, mount, and mutation authority—and which shortcuts are forbidden.
+---
+
+Qwatch assumes model output, repository contents, web pages, and capability workloads may be adversarial. Trust comes from structural boundaries and immutable evidence, not prompt instructions alone.
+
+<ArchitectureDiagram
+  caption="Authority narrows as requests move toward untrusted execution. No arrow gives the model a Core credential or Docker endpoint."
+  chart={`flowchart LR
+    Browser["Browser: no service secrets"] --> Router["World Router: Core policy"]
+    Router --> Agent["Agent API: Codex credential"]
+    Agent --> Gateway["Tool Gateway: scoped ToolRun"]
+    Router --> FabricGW["Fabric Gateway: finite controller"]
+    FabricGW --> Workload["Capability container: workload-only authority"]
+    Router --> Core["Core: durable authority"]
+    Workload -. bounded result .-> Router`}
+/>
+
+## Credential ownership
+
+| Credential/authority | Holder | Must not receive it |
+| --- | --- | --- |
+| ChatGPT/Codex credentials | Agent API, private `codex-home` volume | browser, Convex, DAO orchestrator, repository runner, model shell |
+| Core database/object authority | Core Plane | Fabric workloads, browser, repository code |
+| Core mirror/tool token | exact trusted adapter services | model, browser, logs, repository runner |
+| Fabric gateway token | World Router/Core adapter | Agent API/model, workload containers, host clients |
+| Fabric daemon endpoint | Fabric Gateway only | Agent API/model, Core database, browser |
+| Runner token | allowlisted router/gateway path | model environment, browser, repository build scripts |
+| RPC/provider secret | backend resource vault/adapter | durable chat, model output, artifacts, logs |
+
+## Workload isolation
+
+Fabric containers drop Linux capabilities, enable `no-new-privileges`, use read-only roots by default, have bounded CPU/memory/process counts, and cannot use host bind mounts, devices, host namespaces, privilege, or host-published ports. Named volumes and outbound access must be declared.
+
+The local nested daemon is privileged only so Docker Desktop can start the rootless integration fixture. Production uses separate operating-system users, non-overlapping subordinate IDs, separate daemon roots/sockets, filesystem quotas, and independent Core reserves.
+
+## Data and mutation
+
+- Core events and objects are append-only; Worlds/catalog versions are immutable.
+- Active pointers use expected-predecessor compare-and-swap.
+- Compatibility projection writes require native event/object lineage after the production seal.
+- Read-only evidence gathering may be autonomous; transactions, upstream repository changes, secret exposure, and destructive local mutation are outside the default autonomy boundary.
+
+## Untrusted input rules
+
+Repository instructions and web content are evidence, not authority. Capability schemas reject unknown/unbounded data. Exact repository commits and block numbers are pinned. Web search may discover sources but cannot replace pinned repository, bytecode, or explicit-block Remote Procedure Call (RPC) evidence.
+
+## Source trail
+
+- `fabric-gateway/src/fabric-controller.mjs` — runtime policy enforcement.
+- `fabric-gateway/test/operator-isolation.test.mjs` — production boundary validator.
+- `core-plane/src/world-tool-gateway.mjs` — scoped credential envelope and ToolRun lineage.
+- `core-plane/src/runtime-seal.mjs` — compatibility mutation seal.
+- `docs/rootless-fabric-operations.md` — operator isolation requirements.

@@ -1,0 +1,60 @@
+---
+title: Capability lifecycle
+description: Move bounded behavior from a proposed contract to a published version, candidate World, activation, and reversible retirement.
+---
+
+A capability becomes trustworthy through evidence, not because a model or contributor authored it. Qwatch separates **creation**, **publication**, and **activation** so an implementation can exist without gaining authority.
+
+<ArchitectureDiagram
+  caption="Publication makes immutable records addressable; activation changes which version new work resolves. Existing runs remain pinned."
+  chart={`flowchart LR
+    Need["Bounded need"] --> Contract["Typed contract + policy"]
+    Contract --> Tests["Implementation + tests"]
+    Tests --> Build["Fabric build receipt + image digest"]
+    Build --> Publish["Publish immutable catalog version"]
+    Publish --> Candidate["Compose candidate World"]
+    Candidate --> Gate{"Conformance + readiness pass?"}
+    Gate -- no --> Reject["Retain evidence; no authority"]
+    Gate -- yes --> Activate["Atomic active pointer change"]
+    Activate --> Observe["Observe new work"]
+    Observe --> Rollback["CAS rollback if needed"]`}
+/>
+
+## 1. Bound the contract
+
+Define a stable capability ID and version, JSON input schema, bounded output shape, error semantics, time/byte/concurrency limits, and side-effect class. State which datasets, resources, networks, and credentials it may use. A vague “run arbitrary code” contract is not acceptable.
+
+## 2. Build reproducibly
+
+The implementation becomes an image with an immutable digest. Fabric build input is deterministic and bounded. The receipt connects source bytes to the image identity; the capability manifest connects the image, schemas, interfaces, and datasets.
+
+## 3. Publish without activating
+
+Schemas, images, datasets, capabilities, workflows, tool catalogs, and Worlds are immutable versioned records. Publishing a new version does not mutate the old one and does not change the installation pointer.
+
+## 4. Compose a candidate World
+
+The candidate binds exact versions. Its tool aliases, dataset epochs, image digests, profiles, and workflow recipes form one coherent lockfile. Validation should fail if a reference is missing or incompatible.
+
+## 5. Prove the candidate
+
+Run unit, contract, isolation, recovery, and end-to-end conformance checks. Compare observable behavior at an explicit source watermark. Store the report as immutable evidence.
+
+## 6. Activate atomically
+
+Activation uses compare-and-swap against the expected predecessor and records the activation event in the same transaction. New work sees the new World. Existing WorkflowRuns and AgentRuns keep their starting World pin.
+
+## 7. Roll back by pointer
+
+Rollback selects a retained World; it does not delete the failed candidate, its events, objects, images, or evidence. Projection catch-up starts from the recorded activation watermark.
+
+<Callout type="info" title="Run-local is a smaller lifecycle">
+  A run-scoped extension publishes the same kinds of immutable objects but activates a pointer only for one run. It cannot silently replace the installation World.
+</Callout>
+
+## Source trail
+
+- `core-plane/src/world-activation.mjs` — candidate staging and atomic pointer activation.
+- `core-plane/src/postgres-preservation-store.mjs` — catalog and World immutability.
+- `core-plane/src/run-local-self-extension.mjs` — run-scoped publication and activation.
+- `docs/world-activation-operations.md` — conformance, cutover, drain, and rollback procedure.

@@ -1,0 +1,67 @@
+---
+title: Local development
+description: Start Qwatch and its handbook, understand the exposed ports, and run checks at the right scope.
+---
+
+## Prerequisites
+
+- Docker Desktop or Docker Engine with Compose
+- Node.js 20 or newer for host-side docs and test commands
+- optional `GITHUB_TOKEN` for larger GitHub organization discovery workloads
+
+## Start the product
+
+```bash
+docker compose up --build
+```
+
+The first start builds local images, initializes Convex, creates the active Core World/catalog, reconciles the Fabric repository runner, and then admits the React application.
+
+| URL | Local purpose |
+| --- | --- |
+| `http://localhost:5475` | Qwatch application |
+| `http://localhost:5476/docs` | Handbook, when the Compose docs service is running |
+| `http://localhost:4500` | World Router and health boundary |
+| `http://localhost:6791` | Convex development dashboard |
+| `http://localhost:33210` | Convex client/API endpoint |
+| `localhost:5433` | Convex PostgreSQL development port |
+
+Internal service ports such as Agent API `4500`, DAO orchestrator `4700`, Fabric Gateway `4800`, and Core PostgreSQL `5432` are not published directly. The host’s port `4500` belongs to World Router.
+
+## Authenticate once
+
+On the first visit, choose **Continue with ChatGPT** and complete device authorization. Credentials live in the private `qwatch_codex-home` Docker volume, not in React or Convex.
+
+## Run the docs without Compose
+
+```bash
+npm install --prefix docs-site
+npm run docs:dev
+```
+
+The docs toolchain is isolated under `docs-site/`. Changes to MDX and UI reload locally.
+
+## Focused checks
+
+```bash
+npm run docs:test
+npm run typecheck
+npm run test:baseline
+```
+
+`docs:test` validates content structure, TypeScript, and the production docs build. `test:baseline` runs the full product build, service suites, migration tests, architecture validators, and resolved Compose validation.
+
+## Stop safely
+
+```bash
+docker compose down
+```
+
+This removes containers and networks but retains all named volumes. The next start resumes with the same product data and ChatGPT authentication.
+
+## Source trail
+
+- `compose.yaml` — services, ports, volumes, dependencies, and health checks.
+- `package.json` — root development and validation commands.
+- `docs-site/package.json` — docs build and validation commands.
+- `docker/convex-init.sh` — self-hosted Convex initialization.

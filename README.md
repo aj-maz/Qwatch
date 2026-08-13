@@ -15,6 +15,7 @@ docker compose up --build
 Open:
 
 - App: http://localhost:5475
+- Agent handbook: http://localhost:5476/docs
 - Convex dashboard: http://localhost:6791
 - Convex API: http://localhost:33210
 - Agent API: http://localhost:4500
@@ -120,6 +121,19 @@ npm run test:baseline
 ```
 
 That command builds and typechecks the React app, runs the Agent API, DAO orchestrator, and repository-runner contract suites, and validates the resolved Docker Compose configuration.
+
+The public agent handbook lives under `docs-site/`. Run it independently with:
+
+```bash
+npm install --prefix docs-site
+npm run docs:dev
+```
+
+Validate its navigation, source trails, TypeScript, and production build with:
+
+```bash
+npm run docs:test
+```
 
 Capture and verify the immutable source baseline with:
 

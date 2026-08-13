@@ -1,0 +1,57 @@
+---
+title: Production and recovery
+description: Understand the sealed production overlay, activation gates, and the separate recovery authorities for Core and Fabric.
+---
+
+The base Compose file is a local integration topology. Production uses `compose.production.yaml`, external secrets, protected storage, and an explicit M12 completion gate.
+
+## Before deployment
+
+```bash
+node scripts/validate-production-compose.mjs
+docker compose -f compose.yaml -f compose.production.yaml config
+```
+
+Provide the signed conformance report hash, immutable legacy archive object ID, and production credentials required by the overlay. Never reuse the development secrets from `compose.yaml`.
+
+## Sealed boundary
+
+The overlay removes development bind mounts and administrative database ports. The legacy orchestrator and direct runner move behind a recovery-only profile. After the runtime seal, only the native projection engine may write the compatibility projection, with exact event and object lineage.
+
+## Two recovery domains
+
+<ArchitectureDiagram
+  caption="Core is restored first and remains readable while Fabric is absent. Fabric is reconstructed afterward from the protected bundle registered in Core."
+  chart={`flowchart LR
+    Backup["Core PostgreSQL dump + object store"] --> Core["Restore Core"]
+    Core --> Verify["Verify active World + events + object hashes"]
+    Verify --> Read["Core readable; no Fabric authority"]
+    Core --> Bundle["Load declared Fabric manifest + image/volume snapshots"]
+    Bundle --> Fabric["Reconstruct rootless Fabric"]
+    Fabric --> Compare["Compare identities + watermarks + checksums"]
+    Compare --> Admit["Admit new work"]`}
+/>
+
+### Core
+
+Restore a mutually consistent PostgreSQL dump and content-addressed object store. Verify the active installation World, its activation event, the retained wrapped World, completion object, and legacy archive before admitting traffic.
+
+### Fabric
+
+Core registers deployment manifests, protected image archives, durable volume identities, and snapshots. Reconstruction rejects missing images or unsnapshotted declared volumes, restores into the isolated daemon, reconciles the exact manifest, and appends a completion event. Re-running the same immutable bundle is idempotent.
+
+## Rollback
+
+Rollback compare-and-swaps the active installation pointer to a retained compatible World and catches projections up from the recorded activation sequence. Preserve all candidate Worlds, catalogs, events, objects, AgentRuns, ToolRuns, and recovery bundles.
+
+<Callout type="warn" title="Recovery is not deletion">
+  Never use a broad volume reset as a production recovery procedure. Restore and verify Core first; delete only explicitly inventoried Fabric resources during a controlled total-loss drill.
+</Callout>
+
+## Source trail
+
+- `compose.production.yaml` — sealed topology and production secret requirements.
+- `core-plane/src/runtime-seal.mjs` — activation evidence gate and write seal.
+- `core-plane/src/fabric-recovery.mjs` — protected Fabric capture/reconstruction.
+- `docs/runtime-seal-operations.md` — deployment and rollback procedure.
+- `docs/rootless-fabric-operations.md` — isolation and total-loss drill.

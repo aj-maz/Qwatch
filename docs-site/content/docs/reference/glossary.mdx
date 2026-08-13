@@ -1,0 +1,41 @@
+---
+title: Glossary
+description: Exact meanings of the words Qwatch uses for configuration, execution, evidence, and compatibility.
+---
+
+| Term | Meaning |
+| --- | --- |
+| **Agent Broker** | Runtime wrapper that selects an agent profile, creates/persists AgentRuns, bounds execution, and handles declared recovery. |
+| **AgentRun** | Durable record of one model-backed task, pinned to a World and connected to parent/root lineage. |
+| **Capability** | Versioned bounded behavior with schemas, runtime, policy, resources, failure contract, and provenance. |
+| **CapabilityRun** | Native record of one direct capability invocation. |
+| **Catalog** | Immutable versioned registry entry for capabilities, workflows, profiles, schemas, datasets, images, deployments, and tool catalogs. |
+| **Compatibility projection** | Existing Convex-shaped delivery state rebuilt from native events/objects at a known watermark. |
+| **Core Plane** | Durable authority for immutable objects, events, Worlds, pointers, catalogs, execution lineage, and recovery registries. |
+| **Dataset** | Logical identity and epoch for durable or derived data owned by a declared capability contract. |
+| **Evidence rung** | Strength class for a claim, from discovery hints through pinned source, reproducible builds, and explicit-block chain facts. |
+| **Fabric** | Isolated, resource-bounded execution and deployment substrate controlled through a finite authenticated gateway. |
+| **Object** | Immutable content-addressed bytes with media type, hash, and provenance. |
+| **Projection** | Query/delivery state derived from authoritative history and rebuildable from a watermark. |
+| **Resource** | Scoped runtime authority—such as an RPC provider—referenced opaquely so secrets do not enter model-visible state. |
+| **Source trail** | Page footer pointing to implementation and normative sources that support the explanation. |
+| **StepRun** | Native record of one workflow step, its input hash, attempt, capability/image version, and result/error objects. |
+| **Tool alias** | Agent-facing operation name resolved through the invoking AgentRun’s World to one capability binding. |
+| **ToolRun** | Auditable record of one validated tool invocation and its result or error object. |
+| **Uncertainty** | Explicit evidence gap retained alongside usable deterministic facts; not silently converted into confidence. |
+| **Watermark** | Exact event sequence/version through which a projection or comparison is known to be current. |
+| **Workflow** | Versioned ordered recipe that composes capabilities and declares dependencies/failure behavior. |
+| **WorkflowRun** | Durable execution of a workflow objective under one immutable World pin. |
+| **World** | Immutable, versioned constitution/lockfile that binds exact capabilities, workflows, profiles, schemas, datasets, images, policies, and tool aliases. |
+| **World pointer** | Scoped atomic selection of the World used when new work begins. |
+
+## Naming rule
+
+Versioned references use the form `id@version`, for example `qwatch.world.parity-complete@1`. Content-addressed objects use a `sha256:` identity. Human-friendly aliases are never sufficient provenance on their own.
+
+## Source trail
+
+- `docs/capability-os-transformation-spec.md` — normative definitions.
+- `core-plane/src/schema.sql` — concrete native record names.
+- `core-plane/src/postgres-preservation-store.mjs` — storage semantics.
+- `core-plane/src/world-tool-gateway.mjs` — tool terminology and resolution.

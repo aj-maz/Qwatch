@@ -346,6 +346,29 @@ services:
       - default
       - repo-runner-net
 
+  docs:
+    build:
+      context: ./docs-site
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "5476"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:5476/docs').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    ports:
+      - "5476:5476"
+
   app:
     build:
       context: .

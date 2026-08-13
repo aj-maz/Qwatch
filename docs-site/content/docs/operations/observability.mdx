@@ -1,0 +1,68 @@
+---
+title: Observability
+description: Trace a request from readiness and container health into runs, events, objects, and exact World provenance.
+---
+
+Use a layered inspection order. Start at the admission boundary, then follow the correlation/run ID into the owning service and durable records.
+
+## 1. Admission and health
+
+```bash
+curl -fsS http://127.0.0.1:4500/health/live
+curl -fsS http://127.0.0.1:4500/health/ready
+docker compose ps
+```
+
+Liveness says the router process can answer. Readiness also requires an active World, healthy mirroring, and an available Agent Broker. A live-but-unready router should not receive new work.
+
+## 2. Service logs
+
+```bash
+docker compose logs --since=10m world-router agent-api dao-orchestrator
+docker compose logs --since=10m fabric-gateway fabric-daemon repo-runner
+docker compose logs --since=10m convex-backend convex-init app
+```
+
+Prefer a short time window and the smallest service set. Do not paste access tokens, private RPC URLs, protected object bytes, or Codex credential files into issues.
+
+## 3. Product run timeline
+
+The run workspace exposes ordered phase events, warnings, current phase, artifacts, manifest, and graph snapshot. Each run pins repository commits and the evidence-source set. A warning or partial result is not equivalent to a failed run.
+
+## 4. Native lineage
+
+For model-backed or tool work, follow:
+
+```text
+request/correlation ID
+  → AgentRun (profile + World + parent/root lineage)
+  → ToolRun or CapabilityRun
+  → request/result/error object IDs
+  → immutable object hashes and events
+```
+
+World Router responses carry `x-qwatch-world-revision-id`; tool responses include a `toolRunId`. Preserve those identifiers in debugging notes.
+
+## 5. Projection health
+
+Convex is the reactive compatibility projection. Diagnose divergence by comparing its recorded source watermark and shadow comparison results to native Core events. Do not “repair” it with an untracked direct write; rebuild or replay from the authoritative event/object history.
+
+## Useful distinctions
+
+| Signal | Meaning |
+| --- | --- |
+| Container healthy | Local process health check passes |
+| Router live | Process is responsive |
+| Router ready | Active World and required upstreams are ready |
+| Run completed | Required workflow reached terminal success |
+| Run partial | Useful output exists with declared missing evidence |
+| Phase skipped | The validated execution plan proved the phase inapplicable |
+| Uncertainty | A bounded evidence gap remains; deterministic facts can still be usable |
+
+## Source trail
+
+- `core-plane/src/world-router.mjs` — liveness, readiness, headers, and request journaling.
+- `agent-api/src/agent-broker.mjs` — AgentRun lifecycle and recovery.
+- `convex/daoRuns.ts` — compatibility run events and progress.
+- `docs/agent-broker-operations.md` — model-run inspection and rollback.
+- `docs/shadow-projection-operations.md` — projection comparison and replay.
