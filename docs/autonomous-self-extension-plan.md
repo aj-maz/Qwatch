@@ -2,6 +2,16 @@
 
 Status: Complete — autonomous run-local self-extension live-accepted
 
+## M18F — Public documentation truth cutover
+
+The implementation reports contain the final receipts, but the human-facing Fumadocs handbook still describes the M12 echo fixture and labels automatic gap-to-capability planning as future work. Public architecture documentation must reflect the live-accepted system without implying installation-wide or write authority.
+
+- [x] Replace the fixture-era self-extension page with the implemented create/test/smoke/publish/activate/invoke lifecycle.
+- [x] Update the autonomy, Capability, World, security, extension-index, and tour mental models.
+- [x] Add the Cactus live acceptance as a concise worked example with its verification boundary.
+- [x] Validate internal links/frontmatter, typecheck MDX, and produce a clean Fumadocs production build.
+- [x] Write the M18F implementation report and commit the documentation milestone.
+
 ## Failure exposed by Cactus governance discovery
 
 The root investigator can recognize that it lacks deterministic Cactus/Tally organization discovery, but it cannot close that gap itself. Qwatch currently contains three disconnected pieces:

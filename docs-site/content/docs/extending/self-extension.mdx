@@ -1,61 +1,104 @@
 ---
 title: Self-extension
-description: Understand the proven run-local extension primitive and the safety gates between generating code and trusting it.
+description: How Qwatch turns a missing read-only investigative ability into tested, isolated, run-local code—and uses it immediately.
 ---
 
-Qwatch has two different extension loops: run-local capability creation and bounded repair of registered Qwatch components. It still cannot silently promote arbitrary new production capabilities during every ordinary DAO analysis.
+Qwatch can now close a missing-capability gap during an investigation. The root investigator may define a bounded interface, author source and offline fixture tests, ask Core to build and smoke-test it in Fabric, publish its immutable records, activate a successor World for only the selected run, and use the new tool immediately.
 
-## What exists today
+This is **real code generation with constrained authority**, not permission for the model to install anything globally or execute arbitrary host commands.
 
-The M12 completion fixture creates an echo capability with:
-
-1. a JSON schema object;
-2. a run-scoped dataset manifest;
-3. a verified Fabric image digest and build receipt;
-4. a capability manifest;
-5. a new tool catalog containing the alias;
-6. a child World scoped to one run;
-7. a run-local active pointer and provenance receipt.
-
-A child AgentRun pinned to that child World can resolve and call the new alias immediately. The installation World and unrelated runs do not change.
+## The complete loop
 
 <ArchitectureDiagram
-  caption="Self-extension creates a child World for the current run. It does not create a new global World for every capability version."
+  caption="The agent proposes code; protected controllers decide whether it can become an active run-local capability."
   chart={`flowchart TB
-    Parent["Installation World"] --> Run["Run starts; parent pin"]
-    Run --> Builder["Bounded extension builder"]
-    Builder --> Objects["Schema + image + dataset + capability + catalog"]
-    Objects --> Child["Run-scoped child World"]
-    Child --> Pointer["Active only for this run"]
-    Pointer --> Agent["Child AgentRun sees new tool"]
-    Parent --> Other["Other runs remain unchanged"]`}
+    Gap["Agent recognizes a missing capability"] --> Contract["Objective + assumptions + limitations + JSON schemas"]
+    Contract --> Source["Bounded source + offline fixture tests"]
+    Source --> Validate["Core validates paths, sizes, schema subset, scope, and secret absence"]
+    Validate --> Build["Fabric builds image and runs tests with no network"]
+    Build --> Smoke["One-shot smoke invocation on the original input"]
+    Smoke --> Publish["Immutable schema + dataset + image + capability + tool catalog"]
+    Publish --> World["Atomic run-local successor World"]
+    World --> Result["Return verified smoke result"]
+    Result --> Invoke["Reinvoke through capability_invoke or a newly pinned AgentRun"]
+    Validate -. reject .-> Failure["Bounded failure evidence; parent World unchanged"]
+    Build -. fail .-> Failure
+    Smoke -. fail .-> Failure
+    Publish -. fail .-> Failure`}
 />
 
-## Why a child World appears
+The two controller tools are:
 
-An executable capability alone is not enough. The agent needs a coherent catalog, schemas, dataset bindings, and image digest. The child World packages those exact versions for the run. Multiple capabilities can be composed into one candidate World; there is no rule that every capability must create a global World.
+| Tool | Purpose |
+| --- | --- |
+| `capability_create` | Validate, build, test, smoke-run, publish, activate, and return the first verified result in one audited ToolRun |
+| `capability_invoke` | Resolve an active run-local alias, enforce its published schemas and run scope, and execute its pinned image digest again |
+
+The root AgentRun that creates a tool stays pinned to its original World. It can still use the new tool through `capability_invoke`. A later AgentRun started for that run inherits the active run-local World and can see the new alias directly.
+
+## What the agent is allowed to create
+
+The current authority contract is deliberately narrow:
+
+- the capability must be run-scoped and safely read-only;
+- inputs and outputs use a conservative, bounded JSON Schema subset;
+- source paths, Dockerfile, commands, arguments, context bytes, output bytes, and execution time are bounded;
+- initial arguments must name the authorized run;
+- source and arguments are rejected if they contain credential-shaped material;
+- offline tests run with no network;
+- runtime network is either `none` or explicit outbound-only `egress`;
+- generated containers receive no Core/Fabric credentials, mounts, ports, devices, Linux capabilities, or host namespaces.
+
+The model receives validation and execution errors so it can correct ordinary contract or implementation mistakes. Retries remain bounded by the AgentRun; a failure never silently weakens policy.
+
+## What gets stored
+
+A successful creation preserves:
+
+1. normalized request and request hash;
+2. deterministic build context hash and test receipt;
+3. immutable image reference and digest;
+4. schema, dataset, image, capability, and tool-catalog versions;
+5. run-local World and atomic activation event;
+6. smoke receipt and materialization evidence;
+7. assumptions and limitations supplied by the investigator;
+8. ToolRun request/result lineage for creation and later invocations.
+
+Generated source executes from the immutable OCI image in rootless Fabric. Its durable identity and evidence live in Core. The host workspace is not its runtime and the generated container is not a new long-lived service.
+
+## Live example: Cactus organization discovery
+
+During live acceptance, the investigator lacked a deterministic resolver for `https://gov.summer.fi/dao`. It created `qwatch.extension.cactus_org_page_resolver_v1`, passed offline fixtures, fetched the exact public page during smoke execution, activated `ext_cactus_org_page_resolver` for the selected run, and invoked it a second time.
+
+The result exposed Base chain 8453, `SummerGovernorV2`, and candidates for its Governor, Timelock, and `stSUMR` voting token. The agent correctly kept them **page-exposed, on-chain-unverified candidates** because the selected run had no relevant Base repository or bytecode evidence. Self-extension created a better observation tool; it did not change the standard of proof.
+
+<Callout type="info" title="Why this example matters">
+  The acceptance test did not stop at “the model wrote plausible code.” Success required immutable Core receipts for the build, offline tests, live smoke result, run-local World activation, and a second invocation through the published binding.
+</Callout>
 
 ## What remains gated
 
-- translating an arbitrary discovered need into a safe contract;
-- generating non-fixture implementation code and tests;
-- independently judging conformance and security evidence;
-- granting new outbound services or credentials;
-- promoting a run-local result to the installation World;
-- rolling out a production deployment without operator policy.
+Self-extension does not authorize:
 
-System repair is a deliberately smaller exception: a registered internal component may be patched in a disposable clone, tested, independently reviewed, and redeployed through its existing protected Fabric interface. That repairs an already-authorized capability; it does not grant a new database, network service, credential, or global tool.
+- signing or broadcasting transactions;
+- changing a protocol, treasury, governance system, or upstream repository;
+- requesting private credentials or arbitrary internal network access;
+- mounting host or Core data;
+- installing a generated capability for every DAO;
+- promoting a run-local tool into the installation World;
+- claiming that generated tests prove semantic or security correctness.
 
-These are product and trust decisions, not missing syntax. The architecture provides the records and isolation needed to implement them without giving the model silent permanent authority.
+Installation-wide promotion remains a separate conformance, review, and activation decision. System repair is also separate: it patches a registered Qwatch component through its existing authority contract, whereas self-extension creates a new read-only tool for one run.
 
-## Safe future loop
+## Failure and rollback semantics
 
-A generalized builder should propose a contract, build only in Fabric, run adversarial and recovery tests, publish a **candidate**, request the policy level of approval appropriate to its effects, and activate through the same atomic World controller. Failed candidates remain inspectable but inactive.
+Contract, build, test, smoke, and publication failures produce bounded evidence without activating a new World. Atomic activation uses a compare-and-swap pointer transaction. Rollback moves the run pointer to its retained predecessor; it does not delete generated images, catalogs, events, or receipts.
 
 ## Source trail
 
-- `core-plane/src/run-local-self-extension.mjs` — current fixture implementation.
-- `core-plane/test/m12-completion.test.mjs` — immediate child-AgentRun invocation proof.
-- `core-plane/src/runtime-seal.mjs` — completion requirement for run-local self-extension.
-- `docs/implementation-reports/M12-runtime-seal-completion.md` — milestone evidence and scope.
-- `agent-api/src/system-repair.mjs` — current registered-component repair controller.
+- `core-plane/src/self-extension-contract.mjs` — request, schema, size, scope, and secret validation.
+- `core-plane/src/self-extension-controller.mjs` — agent-callable create/invoke controller and evidence.
+- `core-plane/src/self-extension-runtime.mjs` — protected build, smoke verification, and publication sequence.
+- `core-plane/src/run-local-self-extension.mjs` — immutable records and run-local World activation.
+- `fabric-gateway/src/fabric-controller.mjs` — disposable container and resource policy.
+- `docs/implementation-reports/M18-live-cactus-self-extension.md` — live receipts and verification boundary.

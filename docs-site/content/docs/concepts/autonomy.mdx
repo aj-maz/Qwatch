@@ -20,6 +20,7 @@ The agent should search, read, compile, query, compare, and form falsifiable hyp
 - Add relevant public repository evidence and create an immutable successor run.
 - Reverify exact evidence after a missing provider or tool becomes available.
 - Use current web search for external discovery while treating pages as untrusted corroboration.
+- Create, test, smoke-run, activate, and immediately use a missing safe read-only capability for the selected run.
 
 ## What remains prohibited or gated
 
@@ -37,10 +38,10 @@ The architecture is general: Worlds, capabilities, workflows, datasets, AgentRun
 
 ## Can it create a new capability for itself?
 
-There is a proven run-local self-extension path. Given a verified Fabric build receipt and image digest, Core can publish a schema, dataset, image, capability, tool catalog, and run-scoped successor World. A child AgentRun pinned to that run World can immediately see the tool.
+Yes—within a constrained authority contract. When a safe read-only investigation is blocked by a missing deterministic tool, the root investigator is instructed to define the gap, schemas, assumptions, limitations, source, fixtures, original invocation, and smoke assertions. `capability_create` validates that proposal, builds and tests it in Fabric, verifies the first result, publishes immutable records, and activates a run-local successor World. The investigator can then call it again through `capability_invoke`.
 
-<Callout type="warn" title="What is not automatic today">
-  An ordinary analysis does not yet respond to every obstacle by designing arbitrary code, building it, reviewing it, and activating it. The primitive is implemented and tested; a general recovery/planning supervisor that safely chooses when to use it is future workflow work.
+<Callout type="warn" title="Autonomous does not mean self-authorizing">
+  The agent chooses what code to propose. Core and Fabric retain contract validation, isolation, immutable publication, and pointer authority. The generated capability cannot grant itself broader network, credential, write, host, or installation scope.
 </Callout>
 
 ## Source trail
@@ -48,5 +49,7 @@ There is a proven run-local self-extension path. Given a verified Fabric build r
 - `agent-api/src/dao-tools-mcp.mjs` — investigator tool policy and descriptions.
 - `shared/investigator-tools.mjs` — bounded tool catalog.
 - `shared/agent-profiles.mjs` — current and extension-oriented agent roles.
-- `core-plane/src/run-local-self-extension.mjs` — proven run-scoped extension primitive.
+- `agent-api/src/codex-app-server.mjs` — investigator policy for missing capabilities.
+- `core-plane/src/self-extension-controller.mjs` — protected create/invoke authority.
+- `core-plane/src/run-local-self-extension.mjs` — run-scoped publication and activation.
 - `docs/capability-os-transformation-spec.md` sections 10–11 — normative agent and self-extension behavior.

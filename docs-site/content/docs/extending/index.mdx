@@ -3,20 +3,20 @@ title: Extending Qwatch
 description: Add new behavior without granting a model invisible or permanent authority.
 ---
 
-A new capability is not “some code the model wrote and immediately trusted.” It is a candidate version with a contract, implementation object, runtime policy, tests, provenance, and activation decision.
+A new capability is not “some code the model wrote and immediately trusted.” It is a contract, bounded implementation, isolated test and smoke result, immutable runtime identity, provenance record, and scoped activation decision.
 
-The contributor handbook will cover the full lifecycle:
+The handbook covers two paths: contributor-authored capabilities and autonomous, run-local read-only capabilities. Both use the same trust-building lifecycle:
 
 1. Define the problem and authority boundary.
 2. Specify typed inputs, outputs, limits, and failure semantics.
-3. Build and test the implementation in a run-scoped workspace.
+3. Build and test the implementation in isolated Fabric execution.
 4. Publish immutable objects and a candidate capability version.
-5. Validate it in an isolated Fabric container.
-6. Compose it into a candidate World and run conformance checks.
-7. Activate atomically—or reject and preserve the evidence.
+5. Smoke-invoke the original task input and validate the output contract.
+6. Compose it into an appropriately scoped successor World.
+7. Activate atomically—or reject it while preserving bounded failure evidence.
 
-<Callout type="warn" title="Current scope">
-  Qwatch has a working run-local self-extension primitive and versioned capability infrastructure. It does not currently let every ordinary DAO analysis invent and activate arbitrary production capabilities on its own.
+<Callout type="info" title="Current scope">
+  A DAO investigator may now create and immediately use a missing **safe read-only** capability for its selected run. Generated code is not promoted installation-wide and receives no transaction, secret, host, Core, or upstream-write authority.
 </Callout>
 
 <Cards>
@@ -34,5 +34,6 @@ Before creating a capability, ask whether a schema, workflow composition, datase
 
 - `core-plane/src/postgres-preservation-store.mjs` — immutable catalog versions and World revisions.
 - `core-plane/src/world-tool-gateway.mjs` — tool resolution and execution contract.
-- `core-plane/src/run-local-self-extension.mjs` — current run-scoped extension fixture.
+- `core-plane/src/self-extension-controller.mjs` — autonomous run-scoped creation and invocation.
+- `core-plane/src/run-local-self-extension.mjs` — immutable run-local publication and activation.
 - `docs/capability-os-transformation-spec.md` — normative capability and activation model.

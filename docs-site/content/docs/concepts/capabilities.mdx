@@ -55,7 +55,7 @@ This separation allows the same compiler capability to be used by deterministic 
 
 ## Current capability families
 
-Qwatch already models kernel, repository, RPC/chain, graph, manifest, dashboard, conversation, compatibility, Fabric, and recovery behavior as versioned families. Some execute as native Core cells; some are compatibility adapters around the existing service implementation. The World binding makes that distinction observable and replaceable.
+Qwatch already models kernel, repository, RPC/chain, graph, manifest, dashboard, conversation, compatibility, Fabric, recovery, contract-surface discovery, and self-extension behavior as versioned families. Some execute as native Core cells; some are compatibility adapters; a generated run-local capability executes as a one-shot image pinned by digest. The World binding makes that distinction observable and replaceable.
 
 <Callout type="warn" title="Versioned does not mean automatically trusted">
   A capability may be published without being activated. An installation successor requires conformance and readiness evidence; a run-local extension requires a verified Fabric image digest/build receipt and is scoped to that run.
@@ -68,3 +68,4 @@ Qwatch already models kernel, repository, RPC/chain, graph, manifest, dashboard,
 - `core-plane/src/run-engine.mjs` — WorkflowRun, StepRun, and CapabilityRun invariants.
 - `dao-orchestrator/src/capabilities.mjs` — current compatibility capability implementations.
 - `shared/investigator-tools.mjs` — investigator-facing tool definitions.
+- `core-plane/src/self-extension-controller.mjs` — agent-authored capability creation and reinvocation.

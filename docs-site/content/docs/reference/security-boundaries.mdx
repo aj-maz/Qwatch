@@ -33,6 +33,8 @@ Qwatch assumes model output, repository contents, web pages, and capability work
 
 Fabric containers drop Linux capabilities, enable `no-new-privileges`, use read-only roots by default, have bounded CPU/memory/process counts, and cannot use host bind mounts, devices, host namespaces, privilege, or host-published ports. Named volumes and outbound access must be declared.
 
+Agent-authored capability tests are always networkless. A generated runtime receives either no network or explicit outbound-only egress with a bounded resolver configuration. It remains one-shot and receives no service token, Docker endpoint, Core mount, host path, inbound port, or persistent writable root.
+
 The local nested daemon is privileged only so Docker Desktop can start the rootless integration fixture. Production uses separate operating-system users, non-overlapping subordinate IDs, separate daemon roots/sockets, filesystem quotas, and independent Core reserves.
 
 ## Data and mutation
@@ -51,5 +53,7 @@ Repository instructions and web content are evidence, not authority. Capability 
 - `fabric-gateway/src/fabric-controller.mjs` — runtime policy enforcement.
 - `fabric-gateway/test/operator-isolation.test.mjs` — production boundary validator.
 - `core-plane/src/world-tool-gateway.mjs` — scoped credential envelope and ToolRun lineage.
+- `core-plane/src/self-extension-contract.mjs` — generated source/schema/secret/scope bounds.
+- `core-plane/src/self-extension-controller.mjs` — protected creation authority and failure evidence.
 - `core-plane/src/runtime-seal.mjs` — compatibility mutation seal.
 - `docs/rootless-fabric-operations.md` — operator isolation requirements.

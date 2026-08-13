@@ -48,8 +48,8 @@ A candidate must present a signed conformance report and readiness evidence for 
 
 After activation, the previous World drains. Existing runs stay pinned to it; new runs use the successor. Rollback moves the pointer to a retained predecessor and replays projections from the recorded watermark. No destructive schema downgrade is required.
 
-<Callout title="Current installation">
-  The completed transformation activates `qwatch.world.parity-complete@1`. The original wrapped system remains resolvable as `qwatch.world.legacy-wrapped@1` for evidence and controlled recovery; it is not erased.
+<Callout title="Current installation and run-local successors">
+  The active installation is `qwatch.world.self-extending@1`, descended from the contract-surface and parity-complete Worlds. A successful generated capability creates a separate run-scoped successor. The installation pointer and already-running AgentRun pins remain unchanged.
 </Callout>
 
 ## Does every capability create a World?
@@ -77,5 +77,7 @@ World identity lets Qwatch answer questions that ordinary agent systems often ca
 - `core-plane/src/world-activation.mjs` — staging, readiness, activation, run pins, and rollback.
 - `core-plane/src/postgres-preservation-store.mjs` — immutable World storage and active pointers.
 - `core-plane/src/bootstrap-m12-seal.mjs` — parity-complete World construction.
+- `core-plane/src/bootstrap-m18-self-extension.mjs` — installation self-extension controller World.
+- `core-plane/src/run-local-self-extension.mjs` — generated run-scoped successor Worlds.
 - `docs/world-activation-operations.md` — operator activation and failure handling.
-- `docs/implementation-reports/M12-runtime-seal-completion.md` — final activation evidence.
+- `docs/implementation-reports/M18-live-cactus-self-extension.md` — live run-local activation evidence.

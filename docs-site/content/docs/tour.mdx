@@ -36,7 +36,13 @@ The current compatibility workflow has eight ordered phases. Inside it, the agen
 
 No deployment address? Qwatch can produce a source-only baseline. One graph enrichment job fails? The deterministic graph stays available and the failure becomes an uncertainty. An RPC is unavailable? Contracts are marked with explicit resolution status rather than guessed.
 
-## 5. Every useful output remains traceable
+## 5. A missing safe tool can become a run-local capability
+
+If an investigation needs bounded read-only behavior that its World does not contain, the root investigator can author the missing capability, fixtures, and interface. Core validates the proposal; Fabric builds, tests, and smoke-runs it; and a successful result becomes an immutable run-local World binding. Failure leaves the parent World active.
+
+This does not lower the evidence bar. A page resolver may expose contract candidates, for example, but only relevant repository, bytecode, or explicit-block chain evidence can classify their deployment identity and control.
+
+## 6. Every useful output remains traceable
 
 The final manifest, report, graph, warnings, monitoring handoff, tool runs, and phase artifacts retain run, repository, commit, chain, block, and content-hash provenance where applicable.
 
@@ -49,8 +55,8 @@ The final manifest, report, graph, warnings, monitoring handoff, tool runs, and 
   <Card title="Evidence" href="/docs/concepts" description="A claim stays useful only when its source, revision, and confidence remain inspectable." />
 </Cards>
 
-<Callout type="warn" title="It is not infinitely self-healing">
-  Worker interruption and several bounded sub-failures recover automatically. An uncaught failure in a required phase currently fails the run and needs an explicit retry. The architecture can host a more general recovery supervisor, but these docs do not pretend that supervisor already exists.
+<Callout type="warn" title="It is not infinitely self-authorizing">
+  Qwatch can repair registered internal components and create new run-local read-only tools, but it cannot grant generated code transaction, secret, upstream-write, host, or installation-wide authority. Required failures can still stop a run when bounded retries, repair, and safe alternatives do not suffice.
 </Callout>
 
 ## Where to go next
