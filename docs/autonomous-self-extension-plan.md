@@ -1,6 +1,6 @@
 # Autonomous self-extension controller plan
 
-Status: M18A–M18D complete — live acceptance retry pending
+Status: M18A–M18E complete — final repository baseline pending
 
 ## Failure exposed by Cactus governance discovery
 
@@ -65,14 +65,24 @@ The first real Cactus attempt falsified the assumption that Docker's default `br
 - [x] Deploy the fix and prove a real agent-authored image can resolve and fetch the exact public Cactus URL.
 - [x] Write the M18D implementation report and commit the milestone before repeating live acceptance.
 
+## M18E — Atomic activation event identity
+
+The post-DNS live retry built, tested, and smoke-ran an agent-authored public-reader capability, then falsified a storage assumption during atomic publication. `appendEvent` generates an event identity when callers omit the optional field, while PostgreSQL `activateWorld` inserted the missing value directly into the non-null `events.event_id` column. The activation transaction rolled back and correctly left the run without an active generated World.
+
+- [x] Make atomic World activation assign the same generated event identity and correlation fallback as ordinary event append.
+- [x] Add PostgreSQL regression coverage for activation events whose callers omit `eventId`.
+- [x] Prove failed activation remains atomic and successful activation records exactly one event plus its pointer.
+- [x] Deploy the fix and repeat live acceptance in a fresh agent conversation.
+- [x] Write the M18E implementation report and commit the milestone before completing live acceptance.
+
 ## Live acceptance — the motivating gap
 
-- [ ] Give the investigator a selected DAO run and ask it to discover governance through Cactus/Tally when no suitable capability exists.
-- [ ] Observe the agent call `capability_create` with bounded source and tests.
-- [ ] Verify Fabric builds/tests the image and the smoke invocation produces a useful result.
-- [ ] Verify a run-local World becomes active and exposes the new alias.
-- [ ] Invoke the extension again through `capability_invoke` or a newly pinned AgentRun.
-- [ ] Confirm the parent installation World and prior AgentRuns remain unchanged and rollback remains pointer-only.
+- [x] Give the investigator a selected DAO run and ask it to discover governance through Cactus/Tally when no suitable capability exists.
+- [x] Observe the agent call `capability_create` with bounded source and tests.
+- [x] Verify Fabric builds/tests the image and the smoke invocation produces a useful result.
+- [x] Verify a run-local World becomes active and exposes the new alias.
+- [x] Invoke the extension again through `capability_invoke` or a newly pinned AgentRun.
+- [x] Confirm the parent installation World and prior AgentRuns remain unchanged and rollback remains pointer-only.
 - [ ] Run the complete Qwatch baseline and document exact live receipts.
 
 ## Non-goals and authority boundary
