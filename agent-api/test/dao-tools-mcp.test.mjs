@@ -18,6 +18,8 @@ test("initializes as an MCP tools server with safety instructions", async () => 
   assert.equal(response.result.protocolVersion, "test-version");
   assert.equal(response.result.capabilities.tools.listChanged, false);
   assert.match(response.result.instructions, /untrusted evidence/);
+  assert.match(response.result.instructions, /use capability_create/);
+  assert.match(response.result.instructions, /Never self-extend for signing/);
 });
 
 test("lists the orchestrator-owned capability catalog", async () => {

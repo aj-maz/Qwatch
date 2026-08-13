@@ -7,6 +7,7 @@ import {
   codexLaunchArgs,
   DAO_INTERNET_RESEARCH_POLICY,
   dynamicToolSpecs,
+  dynamicToolSignature,
   agentTaskWorkspace,
   recoverableThreadErrorKind,
   runWithThreadRecovery,
@@ -78,6 +79,8 @@ test("enables native live web search for the investigator by default", () => {
 test("compiles exact World catalog definitions into App Server dynamic tools", () => {
   assert.deepEqual(dynamicToolSpecs([{ name: "repository_search", description: "Search pinned sources", inputSchema: { type: "object", required: ["runId"] }, annotations: { readOnlyHint: true } }]), [{ type: "function", name: "repository_search", description: "Search pinned sources", inputSchema: { type: "object", required: ["runId"] } }]);
   assert.throws(() => dynamicToolSpecs([{ name: "broken" }]), /definition is invalid/);
+  assert.equal(dynamicToolSignature([{ name: "a", description: "first", inputSchema: { type: "object" } }]), dynamicToolSignature([{ name: "a", description: "first", inputSchema: { type: "object" } }]));
+  assert.notEqual(dynamicToolSignature([{ name: "a", description: "first", inputSchema: { type: "object" } }]), dynamicToolSignature([{ name: "b", description: "second", inputSchema: { type: "object" } }]));
 });
 
 test("can disable web search without weakening the read-only sandbox", () => {

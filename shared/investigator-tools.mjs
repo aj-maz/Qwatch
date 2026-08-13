@@ -248,6 +248,73 @@ export const INVESTIGATOR_TOOL_DEFINITIONS = [
   },
 ];
 
+export const SELF_EXTENSION_TOOL_DEFINITIONS = [
+  {
+    name: "capability_create",
+    description: "Close a missing safe read-only capability gap for this run: validate bounded source and schemas, build and test it in isolated Fabric, smoke-invoke it on the original input, publish immutable records, activate a run-local successor World, and return the smoke result. Use this when existing tools and web research cannot deterministically perform required work; do not merely recommend manual implementation.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        runId: { type: "string", minLength: 6, maxLength: 128 },
+        extensionId: { type: "string", minLength: 20, maxLength: 100, description: "Unique qwatch.extension.<name> identifier" },
+        gap: {
+          type: "object",
+          properties: {
+            objective: { type: "string", minLength: 20, maxLength: 1_000 },
+            basis: { type: "string", minLength: 20, maxLength: 2_000 },
+            assumptions: { type: "array", minItems: 1, maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+            limitations: { type: "array", minItems: 1, maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+          },
+          required: ["objective", "basis", "assumptions", "limitations"],
+          additionalProperties: false,
+        },
+        tool: {
+          type: "object",
+          properties: {
+            name: { type: "string", minLength: 6, maxLength: 64, description: "Unique ext_<name> alias" },
+            description: { type: "string", minLength: 20, maxLength: 1_000 },
+            inputSchema: { type: "object" },
+            outputSchema: { type: "object" },
+          },
+          required: ["name", "description", "inputSchema", "outputSchema"],
+          additionalProperties: false,
+        },
+        source: {
+          type: "object",
+          properties: {
+            dockerfile: { type: "string", minLength: 20, maxLength: 65_536 },
+            files: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 240 }, content: { type: "string", maxLength: 131_072 } }, required: ["path", "content"], additionalProperties: false } },
+            testCommand: { type: "array", minItems: 1, maxItems: 32, items: { type: "string", minLength: 1, maxLength: 500 } },
+          },
+          required: ["dockerfile", "files", "testCommand"],
+          additionalProperties: false,
+        },
+        initialArguments: { type: "object" },
+        smokeAssertions: { type: "array", minItems: 1, maxItems: 20, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 200 }, operator: { type: "string", enum: ["exists", "equals", "includes"] }, value: {} }, required: ["path", "operator"], additionalProperties: false } },
+        networkPolicy: { type: "string", enum: ["none", "egress"] },
+      },
+      required: ["runId", "extensionId", "gap", "tool", "source", "initialArguments", "smokeAssertions", "networkPolicy"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  },
+  {
+    name: "capability_invoke",
+    description: "Invoke a capability alias from the active run-local World through its published schema and immutable Fabric image digest. Use this from an already-pinned AgentRun after capability_create, or start a new AgentRun and call the alias directly.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        runId: { type: "string", minLength: 6, maxLength: 128 },
+        toolName: { type: "string", minLength: 6, maxLength: 64 },
+        arguments: { type: "object" },
+      },
+      required: ["runId", "toolName", "arguments"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+];
+
 
 export const INTERNAL_TOOL_DEFINITIONS = [
   {
@@ -382,6 +449,8 @@ export const FABRIC_TOOL_DEFINITIONS = [
 export const TOOL_BINDINGS = {
   run_get_context: { capabilityId: "qwatch.run.context-read", version: "1", operation: "read" },
   contract_surface_discover: { capabilityId: "qwatch.contract.surface-discover", version: "1", operation: "discover" },
+  capability_create: { capabilityId: "qwatch.meta.capability-studio", version: "1", operation: "create" },
+  capability_invoke: { capabilityId: "qwatch.meta.capability-studio", version: "1", operation: "invoke" },
   rpc_provider_status: { capabilityId: "qwatch.rpc.provider-registry", version: "1", operation: "status" },
   rpc_provider_register: { capabilityId: "qwatch.rpc.private-register", version: "1", operation: "register" },
   rpc_provider_register_public: { capabilityId: "qwatch.rpc.public-register", version: "1", operation: "register" },
@@ -406,5 +475,5 @@ export const TOOL_BINDINGS = {
 };
 
 export const COMPATIBILITY_TOOL_DEFINITIONS = [...INVESTIGATOR_TOOL_DEFINITIONS, ...INTERNAL_TOOL_DEFINITIONS];
-export const ALL_TOOL_DEFINITIONS = [...COMPATIBILITY_TOOL_DEFINITIONS, ...FABRIC_TOOL_DEFINITIONS];
+export const ALL_TOOL_DEFINITIONS = [...COMPATIBILITY_TOOL_DEFINITIONS, ...SELF_EXTENSION_TOOL_DEFINITIONS, ...FABRIC_TOOL_DEFINITIONS];
 export const TOOL_DEFINITION_BY_NAME = new Map(ALL_TOOL_DEFINITIONS.map((definition) => [definition.name, definition]));

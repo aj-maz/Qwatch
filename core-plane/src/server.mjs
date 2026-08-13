@@ -8,6 +8,7 @@ import { bootstrapM10CompatibilityCutover } from "./bootstrap-m10-compatibility-
 import { bootstrapM11Candidate } from "./bootstrap-m11-candidate.mjs";
 import { bootstrapM12Seal, M12_WORLD_ID } from "./bootstrap-m12-seal.mjs";
 import { bootstrapM17ContractSurface, M17_WORLD_ID } from "./bootstrap-m17-contract-surface.mjs";
+import { bootstrapM18SelfExtension, M18_WORLD_ID } from "./bootstrap-m18-self-extension.mjs";
 import { bootstrapRepositoryRunner } from "./bootstrap-repository-runner.mjs";
 import { bootstrapRunEngine } from "./bootstrap-run-engine.mjs";
 import { bootstrapScheduler } from "./bootstrap-scheduler.mjs";
@@ -19,6 +20,8 @@ import { PostgresPreservationStore } from "./postgres-preservation-store.mjs";
 import { createWorldRouter } from "./world-router.mjs";
 import { createFabricCapabilityAdapter, createFabricExtensionCapabilityAdapter, createLegacyCapabilityAdapter, WorldToolGateway } from "./world-tool-gateway.mjs";
 import { LegacyRuntimeSeal } from "./runtime-seal.mjs";
+import { SelfExtensionController, createSelfExtensionCapabilityAdapter } from "./self-extension-controller.mjs";
+import { SelfExtensionRuntime } from "./self-extension-runtime.mjs";
 
 const port = Number(process.env.PORT ?? 4400);
 const databaseUrl = process.env.CORE_DATABASE_URL;
@@ -43,6 +46,7 @@ await bootstrapM10CompatibilityCutover(store);
 await bootstrapM11Candidate(store);
 await bootstrapM12Seal(store);
 await bootstrapM17ContractSurface(store);
+await bootstrapM18SelfExtension(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
@@ -50,14 +54,15 @@ const fabricRecovery = new FabricRecoveryService({ store, fabricClient: new Fabr
 const fabricRunner = new FabricRunnerClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
 const fabricExtension = new FabricExtensionClient({ baseUrl: process.env.FABRIC_PROTECTED_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
 const fabricExtensionCapabilityAdapter = createFabricExtensionCapabilityAdapter({ fabricClient: fabricExtension });
+const selfExtensionCapabilityAdapter = createSelfExtensionCapabilityAdapter({ controller: new SelfExtensionController({ store, fabricClient: fabricExtension, runtime: new SelfExtensionRuntime({ store, fabricClient: fabricExtension }) }) });
 const toolGateway = new WorldToolGateway({
   store,
-  downstreamCall: async (input) => input.imageDigest && input.binding.capabilityId.startsWith("qwatch.extension.") ? await fabricExtensionCapabilityAdapter(input) : input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
+  downstreamCall: async (input) => input.binding.capabilityId === "qwatch.meta.capability-studio" ? await selfExtensionCapabilityAdapter(input) : input.imageDigest && input.binding.capabilityId.startsWith("qwatch.extension.") ? await fabricExtensionCapabilityAdapter(input) : input.binding.capabilityId === "qwatch.fabric.foundry" ? await fabricCapabilityAdapter(input) : await legacyCapabilityAdapter(input),
 });
 const legacyWriteSeal = new LegacyRuntimeSeal();
 if (process.env.LEGACY_RUNTIME_SEALED === "true") {
   const activeWorld = await store.getActiveWorld({ kind: "installation" });
-  if (![M12_WORLD_ID, M17_WORLD_ID].includes(activeWorld?.worldRevisionId)) throw new Error(`Legacy runtime cannot seal before ${M12_WORLD_ID} or its ${M17_WORLD_ID} successor is active`);
+  if (![M12_WORLD_ID, M17_WORLD_ID, M18_WORLD_ID].includes(activeWorld?.worldRevisionId)) throw new Error(`Legacy runtime cannot seal before ${M12_WORLD_ID} or an approved successor is active`);
   await store.getObjectMetadata(process.env.M12_LEGACY_ARCHIVE_OBJECT_ID);
   legacyWriteSeal.seal({ observationWindowComplete: true, conformanceReportHash: process.env.M12_CONFORMANCE_REPORT_HASH, legacyArchiveObjectId: process.env.M12_LEGACY_ARCHIVE_OBJECT_ID });
 }

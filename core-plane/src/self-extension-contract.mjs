@@ -219,6 +219,8 @@ export function normalizeSelfExtensionRequest(input, { reservedToolNames = [] } 
   if (Object.keys(input.source).some((key) => !["dockerfile", "files", "testCommand"].includes(key))) throw new Error("source contains an unsupported field");
   const dockerfile = boundedText(input.source.dockerfile, "source.dockerfile", 20, 64 * 1024);
   const normalizedFiles = normalizeFiles(input.source.files);
+  assertNoSecretMaterial(dockerfile, "source.dockerfile");
+  normalizedFiles.files.forEach((file, index) => assertNoSecretMaterial(file.content, `source.files[${index}].content`));
   const sourceBytes = Buffer.byteLength(dockerfile) + normalizedFiles.totalBytes;
   if (sourceBytes > SELF_EXTENSION_MAX_SOURCE_BYTES) throw new Error(`Self-extension source exceeds ${SELF_EXTENSION_MAX_SOURCE_BYTES} bytes`);
   const initialArguments = input.initialArguments;

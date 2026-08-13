@@ -1,6 +1,6 @@
 # Autonomous self-extension controller plan
 
-Status: M18A–M18B complete — M18C in progress
+Status: M18A–M18C complete — live acceptance in progress
 
 ## Failure exposed by Cactus governance discovery
 
@@ -48,13 +48,13 @@ The chat agent never receives Core credentials, Docker authority, host mounts, o
 
 ## M18C — Root-agent create, activate, use, and retry
 
-- [ ] Publish `capability_create` and `capability_invoke` through an immutable installation successor World.
-- [ ] Make `capability_create` build, test, smoke-run, publish, activate, and return the original invocation result in one audited tool run.
-- [ ] Make `capability_invoke` resolve only active run-local bindings and enforce their published schemas.
-- [ ] Teach the root investigator to use the controller when a capability gap blocks safe read-only work instead of recommending manual implementation.
-- [ ] Ensure later run-scoped AgentRuns inherit the activated World while old AgentRuns remain pinned.
-- [ ] Record build, test, activation, invocation, limitation, and failure provenance.
-- [ ] Write the M18C implementation report and commit the milestone.
+- [x] Publish `capability_create` and `capability_invoke` through an immutable installation successor World.
+- [x] Make `capability_create` build, test, smoke-run, publish, activate, and return the original invocation result in one audited tool run.
+- [x] Make `capability_invoke` resolve only active run-local bindings and enforce their published schemas.
+- [x] Teach the root investigator to use the controller when a capability gap blocks safe read-only work instead of recommending manual implementation.
+- [x] Ensure later run-scoped AgentRuns inherit the activated World while old AgentRuns remain pinned.
+- [x] Record build, test, activation, invocation, limitation, and failure provenance.
+- [x] Write the M18C implementation report and commit the milestone.
 
 ## Live acceptance — the motivating gap
 

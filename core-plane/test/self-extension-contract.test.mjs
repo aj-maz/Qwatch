@@ -93,6 +93,7 @@ test("rejects unsafe source paths, oversized source, and missing tests", () => {
   assert.throws(() => normalizeSelfExtensionRequest(request({ source: { ...request().source, files: [{ path: "../escape", content: "x" }] } })), /path is unsafe/);
   assert.throws(() => normalizeSelfExtensionRequest(request({ source: { ...request().source, dockerfile: `FROM scratch\n# ${"x".repeat(SELF_EXTENSION_MAX_SOURCE_BYTES)}` } })), /source\.dockerfile|source exceeds/);
   assert.throws(() => normalizeSelfExtensionRequest(request({ source: { ...request().source, testCommand: [] } })), /testCommand/);
+  assert.throws(() => normalizeSelfExtensionRequest(request({ source: { ...request().source, files: [{ path: "src/index.mjs", content: 'const token = "Bearer abcdefghijklmnopqrstuvwxyz"' }] } })), /secret material/);
 });
 
 test("rejects reserved aliases, malformed objectives, secret material, and cross-run invocation", () => {
