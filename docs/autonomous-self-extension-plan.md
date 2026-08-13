@@ -1,6 +1,6 @@
 # Autonomous self-extension controller plan
 
-Status: M18A–M18E complete — final repository baseline pending
+Status: Complete — autonomous run-local self-extension live-accepted
 
 ## Failure exposed by Cactus governance discovery
 
@@ -83,7 +83,7 @@ The post-DNS live retry built, tested, and smoke-ran an agent-authored public-re
 - [x] Verify a run-local World becomes active and exposes the new alias.
 - [x] Invoke the extension again through `capability_invoke` or a newly pinned AgentRun.
 - [x] Confirm the parent installation World and prior AgentRuns remain unchanged and rollback remains pointer-only.
-- [ ] Run the complete Qwatch baseline and document exact live receipts.
+- [x] Run the complete Qwatch baseline and document exact live receipts.
 
 ## Non-goals and authority boundary
 
