@@ -900,6 +900,27 @@ function reportFor(manifest) {
   return `# DAO Bootstrap Report\n\n## Scope decision\n\n- Repository classification: **${manifest.run.execution_plan?.repositoryAssessment?.kind ?? "unknown"}**\n- Confidence: ${manifest.run.execution_plan?.repositoryAssessment?.confidence ?? 0}\n- Basis: ${manifest.run.execution_plan?.repositoryAssessment?.basis ?? "No classification basis was supplied."}\n\n${manifest.run.execution_plan?.agentRationale ?? "No additional planner rationale was supplied."}\n\n### Validated route\n\n${route}\n\n### Recommended next input\n\n${nextInput}\n\n## Summary\n\n- Repository: ${manifest.run.repo.url}\n- Commit: \`${manifest.run.repo.commit ?? "unresolved"}\`\n- Address claims in scope: ${manifest.contracts.length}\n- Contracts with code resolved: ${resolved}\n- Contracts matched to repository artifacts: ${matched}\n- Proxies detected: ${proxies}\n- Privileged functions inventoried: ${manifest.privileged_functions.length}\n- Current authority roles/owners: ${manifest.roles.length}\n- Knowledge graph: ${manifest.knowledge_graph?.node_count ?? 0} nodes / ${manifest.knowledge_graph?.edge_count ?? 0} edges\n\n## Protocol knowledge graph\n\n${manifest.knowledge_graph?.summary ?? "No knowledge graph summary was produced."}\n\n## Verified contract inventory\n\n| Contract | Address | Shape | Verification |\n| --- | --- | --- | --- |\n${contracts}\n\n## Governance interpretation\n\n${manifest.governance_surface.summary?.description ?? "The available evidence was insufficient for a governance summary."}\n\n## Powers outside discovered governance\n\n${powers}\n\n## Changes since the previous run\n\n${changes}\n\n## Monitoring handoff\n\n${monitoringHandoff}\n\n## Warnings and uncertainty\n\n${warnings}\n\n## Trust statement\n\nThis is automated, evidence-linked security intelligence. It is not a substitute for a professional smart-contract audit.\n`;
 }
 
+export const MANIFEST_PERSISTENCE_BUDGET_BYTES = 800 * 1024;
+
+export function externalizeContractBytecode(contract, index) {
+  const { deployedBytecode, ...projection } = contract;
+  if (typeof deployedBytecode !== "string" || !deployedBytecode) return projection;
+  return {
+    ...projection,
+    deployed_bytecode_ref: `artifacts/facts/fact-tables.json#/contracts/${index}/deployedBytecode`,
+    deployed_bytecode_hash: sha256(deployedBytecode),
+    deployed_bytecode_size: Buffer.byteLength(deployedBytecode),
+  };
+}
+
+export function assertManifestPersistenceBudget(manifest, reportMarkdown, budgetBytes = MANIFEST_PERSISTENCE_BUDGET_BYTES) {
+  const measuredBytes = Buffer.byteLength(JSON.stringify({ manifest, reportMarkdown }));
+  if (measuredBytes > budgetBytes) {
+    throw new Error(`Manifest projection exceeds the persistence budget (${measuredBytes} bytes > ${budgetBytes} bytes); externalize additional raw evidence before publication`);
+  }
+  return measuredBytes;
+}
+
 export async function assembly(context, run) {
   const [profile, extractionValue, resolutionValue, matchingValue, factTables, annotations, knowledgeGraph, previousManifest] = await Promise.all([
     readArtifact(run._id, "intake", "repo-profile.json"),
@@ -952,7 +973,8 @@ export async function assembly(context, run) {
       toolchain: profile.toolchains,
       compiler: profile.compiler,
     },
-    contracts: factTables.contracts.map((contract) => {
+    contracts: factTables.contracts.map((rawContract, contractIndex) => {
+      const contract = externalizeContractBytecode(rawContract, contractIndex);
       const id = `${contract.chainId ?? "unknown"}:${contract.address.toLowerCase()}`;
       const contractFunctions = privilegedFunctions
         .filter((fn) => contract.artifactId && fn.artifactId === contract.artifactId)
@@ -1001,6 +1023,7 @@ export async function assembly(context, run) {
   const manifestDiff = diffManifests(previousManifest, manifest);
   manifest.previous_manifest_diff = manifestDiff;
   const reportMarkdown = reportFor(manifest);
+  assertManifestPersistenceBudget(manifest, reportMarkdown);
   const manifestArtifact = await writeArtifact(run._id, "assembly", "manifest.json", manifest);
   await writeArtifact(run._id, "assembly", "manifest-diff.json", manifestDiff);
   await writeArtifact(run._id, "assembly", "report.md", reportMarkdown, "text/markdown");
