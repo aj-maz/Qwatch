@@ -11,10 +11,14 @@ services:
       INSTANCE_SECRET: ${QWATCH_CONVEX_INSTANCE_SECRET:?required}
       POSTGRES_URL: postgresql://convex:${QWATCH_PROJECTION_DB_PASSWORD:?required}@postgres:5432
     ports: !reset []
-  convex-init:
+  convex-key-init:
     profiles: [migration]
     environment:
       INSTANCE_SECRET: ${QWATCH_CONVEX_INSTANCE_SECRET:?required}
+  convex-init:
+    profiles: [migration]
+    environment:
+      DAO_SERVICE_TOKEN: ${QWATCH_DAO_SERVICE_TOKEN:?required}
   convex-dashboard:
     profiles: [development-only]
     ports: !reset []
@@ -52,6 +56,9 @@ services:
     environment:
       FABRIC_GATEWAY_TOKEN: ${QWATCH_FABRIC_GATEWAY_TOKEN:?required}
       FABRIC_RUNNER_TOKEN: ${QWATCH_RUNNER_TOKEN:?required}
+  fabric-runner-init:
+    environment:
+      QWATCH_CORE_TOKEN: ${QWATCH_CORE_MIRROR_TOKEN:?required}
   repo-runner:
     profiles: [legacy-recovery]
     environment:
@@ -84,4 +91,6 @@ services:
         condition: service_healthy
       world-router:
         condition: service_healthy
+      fabric-runner-init:
+        condition: service_completed_successfully
     volumes: !reset []

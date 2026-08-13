@@ -141,7 +141,7 @@ The command prints a plan only. It does not export data, stop services, mount vo
 The dashboard asks for an admin key. Print the automatically generated local key with:
 
 ```bash
-docker compose run --rm --no-deps --entrypoint cat convex-init /convex-config/admin-key
+docker compose run --rm --no-deps --entrypoint cat convex-key-init /convex-config/admin-key
 ```
 
 ## Stop and reset

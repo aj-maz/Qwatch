@@ -10,6 +10,10 @@ COPY core-plane/migrations ./migrations
 COPY core-plane/test ./test
 COPY core-plane/fixtures ./fixtures
 COPY shared /shared
+COPY scripts/deploy-fabric-runner.mjs /scripts/deploy-fabric-runner.mjs
+COPY repo-runner/Dockerfile /repo-runner/Dockerfile
+COPY repo-runner/package.json /repo-runner/package.json
+COPY repo-runner/src/server.mjs /repo-runner/src/server.mjs
 
 RUN mkdir -p /core-objects && chown node:node /core-objects
 
