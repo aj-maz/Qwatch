@@ -1,0 +1,61 @@
+---
+title: The ten-minute tour
+description: Follow one DAO investigation through Qwatch and learn the whole architecture by watching data move.
+---
+
+Imagine you paste a GitHub organization URL. Qwatch does not hand the entire internet and a shell to one giant autonomous model. It creates a bounded run, snapshots its evidence, and moves that run through capabilities whose authority is deliberately limited.
+
+<ArchitectureDiagram
+  caption="The shortest useful mental model: intent enters through the app, Core pins the World, reasoning selects bounded tools, and Fabric executes untrusted work."
+  chart={`flowchart TB
+    subgraph Decide["Decide with bounded authority"]
+      direction LR
+      User["Human intent"] --> App["Qwatch app"] --> World["Active World"] --> Agent["Agent Broker"]
+    end
+    subgraph Execute["Execute and preserve"]
+      direction LR
+      Tools["World Tool Gateway"] --> Fabric["Fabric Plane"] --> Evidence["Content-addressed evidence"]
+    end
+    Agent --> Tools
+    Evidence -. provenance .-> World`}
+/>
+
+## 1. The organization becomes evidence
+
+Qwatch discovers public repositories, ranks their likely roles, snapshots the selected set, and resolves every usable repository to a commit. A URL is only a pointer; the commit is the durable evidence identity.
+
+## 2. Deterministic work comes before interpretation
+
+Repository capabilities clone, inspect, compile, and extract structured facts inside isolated execution. Agent reasoning can explain and connect those facts, but it cannot silently replace a commit, invent a source path, or upgrade a hypothesis into chain evidence.
+
+## 3. A fixed recipe contains adaptive decisions
+
+The current compatibility workflow has eight ordered phases. Inside it, the agent can rank sources, discover bounded public RPC providers, propose which deployment-specific work matters, and enrich a knowledge graph. The harness still enforces mandatory trust gates and validates all model-shaped output.
+
+## 4. Missing evidence is a result
+
+No deployment address? Qwatch can produce a source-only baseline. One graph enrichment job fails? The deterministic graph stays available and the failure becomes an uncertainty. An RPC is unavailable? Contracts are marked with explicit resolution status rather than guessed.
+
+## 5. Every useful output remains traceable
+
+The final manifest, report, graph, warnings, monitoring handoff, tool runs, and phase artifacts retain run, repository, commit, chain, block, and content-hash provenance where applicable.
+
+## The four ideas to keep
+
+<Cards>
+  <Card title="World" href="/docs/concepts" description="The immutable versioned description of what the agent is allowed to be and do." />
+  <Card title="Capability" href="/docs/concepts" description="A versioned unit of behavior with declared input, output, authority, and runtime." />
+  <Card title="Fabric" href="/docs/concepts" description="The replaceable execution plane where isolated capability code runs." />
+  <Card title="Evidence" href="/docs/concepts" description="A claim stays useful only when its source, revision, and confidence remain inspectable." />
+</Cards>
+
+<Callout type="warn" title="It is not infinitely self-healing">
+  Worker interruption and several bounded sub-failures recover automatically. An uncaught failure in a required phase currently fails the run and needs an explicit retry. The architecture can host a more general recovery supervisor, but these docs do not pretend that supervisor already exists.
+</Callout>
+
+## Where to go next
+
+- Read [Concepts](/docs/concepts) if “World” and “Fabric” still feel abstract.
+- Read [Architecture](/docs/architecture) to see process and trust boundaries.
+- Read [Analysis pipeline](/docs/pipeline) for exact phase and fallback behavior.
+- Read [Extend Qwatch](/docs/extending) if you want to add a new capability.

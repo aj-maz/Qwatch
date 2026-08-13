@@ -1,0 +1,31 @@
+---
+title: Architecture at a glance
+description: See how Qwatch separates durable authority, model reasoning, compatibility, and isolated execution.
+---
+
+Qwatch uses two architectural planes. **Core** is durable and authoritative. **Fabric** is disposable and executable. The World Tool Gateway is the narrow bridge: it resolves a tool from the run’s pinned World and applies its policy before anything executes.
+
+<ArchitectureDiagram
+  caption="Core can reconstruct Fabric; Fabric cannot redefine Core. Compatibility services remain behind the World Router while the public contract stays stable."
+  chart={`flowchart TB
+    UI["React application"] --> Router["World Router"]
+    Router --> Broker["Agent Broker"]
+    Router --> Scheduler["Run scheduler"]
+    Broker --> Gateway["World Tool Gateway"]
+    Scheduler --> Gateway
+    subgraph Core["Core Plane — durable authority"]
+      Router
+      Broker
+      Scheduler
+      Gateway
+      Objects["Objects + journal + catalogs"]
+    end
+    subgraph Fabric["Fabric Plane — replaceable execution"]
+      Controller["Fabric Gateway"]
+      Runner["Capability container"]
+    end
+    Gateway --> Controller --> Runner
+    Runner --> Objects`}
+/>
+
+The architecture atlas will break this down by control flow, data ownership, credential flow, and failure domain.

@@ -1,0 +1,20 @@
+---
+title: Extending Qwatch
+description: Add new behavior without granting a model invisible or permanent authority.
+---
+
+A new capability is not “some code the model wrote and immediately trusted.” It is a candidate version with a contract, implementation object, runtime policy, tests, provenance, and activation decision.
+
+The contributor handbook will cover the full lifecycle:
+
+1. Define the problem and authority boundary.
+2. Specify typed inputs, outputs, limits, and failure semantics.
+3. Build and test the implementation in a run-scoped workspace.
+4. Publish immutable objects and a candidate capability version.
+5. Validate it in an isolated Fabric container.
+6. Compose it into a candidate World and run conformance checks.
+7. Activate atomically—or reject and preserve the evidence.
+
+<Callout type="warn" title="Current scope">
+  Qwatch has a working run-local self-extension primitive and versioned capability infrastructure. It does not currently let every ordinary DAO analysis invent and activate arbitrary production capabilities on its own.
+</Callout>

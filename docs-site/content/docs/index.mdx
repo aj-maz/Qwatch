@@ -1,0 +1,45 @@
+---
+title: Start here
+description: Understand Qwatch as an evidence-first agent system before diving into its implementation.
+---
+
+<div className="qwatch-hero not-prose">
+  <p className="qwatch-kicker">Open-source agent architecture</p>
+  <h1>Understand the machine, not just the magic.</h1>
+  <div className="qwatch-hero-copy">
+    Qwatch investigates a DAO by turning repositories, chain state, model reasoning, and administrator knowledge into versioned evidence. This handbook explains what is fixed, what is adaptive, where code runs, and how the system can safely evolve.
+  </div>
+  <div className="qwatch-pill-row">
+    <span className="qwatch-pill">Evidence first</span>
+    <span className="qwatch-pill">World-pinned</span>
+    <span className="qwatch-pill">Isolated capabilities</span>
+    <span className="qwatch-pill">Recoverable runs</span>
+  </div>
+</div>
+
+## Pick a reading path
+
+<Cards>
+  <Card title="Give me the mental model" href="/docs/tour" description="A ten-minute tour from organization URL to evidence-backed security intelligence." />
+  <Card title="Explain the strange words" href="/docs/concepts" description="World, Capability, Fabric, Core, projection, evidence, and uncertainty in plain language." />
+  <Card title="Show me the architecture" href="/docs/architecture" description="See the planes, services, trust boundaries, execution paths, and stored records." />
+  <Card title="How does analysis work?" href="/docs/pipeline" description="Walk through the eight phases, adaptive routing, checkpoints, fallbacks, and failure rules." />
+  <Card title="I want to extend it" href="/docs/extending" description="Learn how a capability is proposed, built, tested, published, activated, and rolled back." />
+  <Card title="I need to run it" href="/docs/operations" description="Start locally, inspect health, recover cleanly, and diagnose common failures." />
+</Cards>
+
+## One sentence first
+
+Qwatch is an **evidence operating system for agents**: Core remembers immutable truth and selects a versioned World; the Agent Broker reasons; Fabric safely executes capability code; workflows connect those capabilities into useful outcomes.
+
+<Callout title="Current reality, clearly marked">
+  Qwatch has completed its compatibility transformation, but some workflows still deliberately preserve the original eight-phase recipe. These docs label what exists today, what is a compatibility layer, and what the architecture merely enables next.
+</Callout>
+
+## What this handbook optimizes for
+
+- **Progressive disclosure:** intuition first, implementation detail second.
+- **Source trails:** important claims point back to code or normative repository documents.
+- **Visible boundaries:** diagrams show credentials, authority, isolation, and persistence—not only boxes and arrows.
+- **Honest failure semantics:** warnings, partial results, retries, and terminal failures are explained separately.
+- **Contributor usefulness:** conceptual pages lead naturally into operational and extension guides.

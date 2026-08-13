@@ -1,0 +1,15 @@
+{
+  "title": "Qwatch Agent",
+  "pages": [
+    "index",
+    "tour",
+    "---Learn the system---",
+    "concepts",
+    "architecture",
+    "pipeline",
+    "---Build and run---",
+    "extending",
+    "operations",
+    "reference"
+  ]
+}

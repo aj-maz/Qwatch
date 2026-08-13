@@ -1,0 +1,19 @@
+---
+title: Concepts at a glance
+description: Build the vocabulary needed to reason accurately about Qwatch.
+---
+
+You only need four nouns at first: **World**, **Capability**, **Core**, and **Fabric**.
+
+| Term | Human meaning | Engineering meaning |
+| --- | --- | --- |
+| World | The agent’s current constitution | An immutable, versioned graph of capabilities, policies, workflows, schemas, and UI projections selected by an atomic pointer |
+| Capability | One thing the system knows how to do | A versioned contract plus executable implementation, declared authority, inputs, outputs, and isolation policy |
+| Core Plane | Memory and government | Durable objects, journals, catalogs, runs, resource references, World activation, and recovery authority |
+| Fabric Plane | Workshop and blast shield | Replaceable isolated execution for capability images, with no authority to redefine Core truth |
+
+<Callout title="A useful distinction">
+  The model is not the whole agent. The agent is the model **plus** its active World, evidence, tools, policies, execution fabric, durable run state, and human authority boundaries.
+</Callout>
+
+This section will expand each concept separately in the architecture atlas milestone.

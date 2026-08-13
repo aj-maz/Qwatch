@@ -1,0 +1,20 @@
+---
+title: Pipeline at a glance
+description: Learn which parts of analysis are fixed, adaptive, skippable, recoverable, or terminal.
+---
+
+The current DAO bootstrap recipe is intentionally sequential:
+
+<ArchitectureDiagram
+  caption="Eight checkpointed phases. Resolution through interpretation can be skipped when no deployment evidence exists; graph and assembly always run."
+  chart={`flowchart LR
+    A["1 Intake"] --> B["2 Graph"] --> C["3 Extraction"] --> D["4 Resolution"] --> E["5 Matching"] --> F["6 Facts"] --> G["7 Interpretation"] --> H["8 Assembly"]`}
+/>
+
+The order is rigid. The evidence gathered, graph jobs, routing decision, provider discovery, verification rung, skip behavior, warnings, and semantic annotations are adaptive but bounded.
+
+<Callout title="The safety philosophy">
+  Qwatch prefers a useful partial result with visible uncertainty over a confident guess. It also prefers a visible terminal failure over silently bypassing a required trust gate.
+</Callout>
+
+The pipeline atlas will document every phase’s input, output, adaptive behavior, fallback, and failure condition.

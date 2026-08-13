@@ -1,0 +1,29 @@
+---
+title: Operations
+description: Run the product and documentation locally, then inspect failures without destroying evidence.
+---
+
+## Run the product
+
+```bash
+docker compose up --build
+```
+
+The product is available at `http://localhost:5475`.
+
+## Run the handbook
+
+```bash
+npm install --prefix docs-site
+npm run dev --prefix docs-site
+```
+
+The handbook is available at `http://localhost:5476`. Product and docs dependencies remain isolated.
+
+## Validate the handbook
+
+```bash
+npm test --prefix docs-site
+```
+
+The operator handbook milestone will add clean bootstrap, health inspection, reset semantics, World activation, Fabric recovery, and symptom-based troubleshooting.
