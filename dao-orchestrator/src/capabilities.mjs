@@ -3,6 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { postJson } from "./lib.mjs";
+import { buildContractSurface } from "./contract-surface.mjs";
 import { readGovernanceProposal } from "./governance-proposals.mjs";
 import { INVESTIGATOR_TOOL_DEFINITIONS as CAPABILITY_DEFINITIONS } from "../../shared/investigator-tools.mjs";
 
@@ -260,6 +261,47 @@ export function createCapabilityService({ context, convex, analysisRoot = "/anal
         });
       case "run_get_context":
         return details;
+      case "contract_surface_discover": {
+        const factsPath = await safeArtifactPath(analysisRoot, path.join("runs", details.run._id, "artifacts", "facts", "fact-tables.json"));
+        const factTables = JSON.parse(await readFile(factsPath, "utf8"));
+        const surface = buildContractSurface({ contracts: factTables.contracts ?? [] });
+        const allowedDispositions = new Set(["confirmed", "probable", "contextual", "unresolved", "rejected"]);
+        if (args.dispositions !== undefined && !Array.isArray(args.dispositions)) throw new Error("dispositions must be an array");
+        const requestedDispositions = Array.isArray(args.dispositions) ? args.dispositions : [];
+        if (requestedDispositions.length > 5 || requestedDispositions.some((value) => !allowedDispositions.has(value))) {
+          throw new Error("dispositions contains an unsupported contract-surface disposition");
+        }
+        const dispositions = requestedDispositions.length ? new Set(requestedDispositions) : null;
+        if (args.chainIds !== undefined && (!Array.isArray(args.chainIds) || args.chainIds.length > 20 || args.chainIds.some((value) => !Number.isInteger(value)))) {
+          throw new Error("chainIds must contain no more than 20 integer chain identifiers");
+        }
+        const chainIds = Array.isArray(args.chainIds) && args.chainIds.length
+          ? new Set(args.chainIds)
+          : null;
+        const minimumConfidence = boundedInteger(args.minimumConfidence, 0, 0, 100) / 100;
+        const maxResults = boundedInteger(args.maxResults, 100, 1, 200);
+        const matchedClaims = surface.claims.filter((claim) => (
+          (!dispositions || dispositions.has(claim.disposition))
+          && (!chainIds || chainIds.has(claim.chainId))
+          && claim.confidence >= minimumConfidence
+        ));
+        return {
+          schemaVersion: surface.schemaVersion,
+          sourceSummary: surface.summary,
+          query: {
+            dispositions: dispositions ? [...dispositions] : null,
+            chainIds: chainIds ? [...chainIds].sort((left, right) => left - right) : null,
+            minimumConfidence,
+            maxResults,
+          },
+          matchedCount: matchedClaims.length,
+          returnedCount: Math.min(maxResults, matchedClaims.length),
+          truncated: matchedClaims.length > maxResults,
+          ownershipPolicy: surface.ownershipPolicy,
+          artifactRefs: surface.artifactRefs,
+          claims: matchedClaims.slice(0, maxResults),
+        };
+      }
       case "knowledge_graph_query": {
         const graph = await convex.query(context.graphApi.getForRun, { runId: validateRunId(args.runId) });
         if (!graph) return { snapshot: null, nodes: [], edges: [], message: "Knowledge graph is not available for this run" };

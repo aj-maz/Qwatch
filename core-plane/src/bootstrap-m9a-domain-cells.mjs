@@ -18,6 +18,8 @@ export const M9A_DOMAIN_CELLS = Object.freeze([
 ].map((cell) => Object.freeze({ ...cell, version: "2" })));
 
 const CREATED_AT = "2026-08-12T00:00:00.000Z";
+const M9A_INVESTIGATOR_TOOL_DEFINITIONS = INVESTIGATOR_TOOL_DEFINITIONS.filter((definition) => definition.name !== "contract_surface_discover");
+const M9A_INTERNAL_TOOL_DEFINITIONS = INTERNAL_TOOL_DEFINITIONS.filter((definition) => definition.name !== "contract_surface_discover");
 const optional = async (read) => { try { return await read(); } catch (error) { if (/^Unknown /.test(error?.message ?? "")) return null; throw error; } };
 const slug = (key) => key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 export const M9A_TOOL_CUTOVERS = Object.freeze([
@@ -37,7 +39,7 @@ function toolCatalog(version, replacements) {
     const replacement = replacements.get(definition.name);
     return { ...definition, binding: replacement ? { ...TOOL_BINDINGS[definition.name], capabilityId: replacement.id, version: replacement.version } : TOOL_BINDINGS[definition.name] };
   };
-  return { schemaVersion: "qwatch-tool-catalog-v1", id: "qwatch.tool-catalog.current-investigator", version, publicTools: INVESTIGATOR_TOOL_DEFINITIONS.map(decorate), internalTools: INTERNAL_TOOL_DEFINITIONS.map(decorate), compatibilityAdapter: "qwatch.compat.legacy-capability-adapter@1" };
+  return { schemaVersion: "qwatch-tool-catalog-v1", id: "qwatch.tool-catalog.current-investigator", version, publicTools: M9A_INVESTIGATOR_TOOL_DEFINITIONS.map(decorate), internalTools: M9A_INTERNAL_TOOL_DEFINITIONS.map(decorate), compatibilityAdapter: "qwatch.compat.legacy-capability-adapter@1" };
 }
 
 export async function bootstrapM9aDomainCells(store) {

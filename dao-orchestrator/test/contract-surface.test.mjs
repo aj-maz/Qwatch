@@ -7,6 +7,7 @@ import {
   classifyContractSource,
   CONTRACT_SURFACE_MAX_INPUT_CANDIDATES,
 } from "../src/contract-surface.mjs";
+import { assertManifestPersistenceBudget, MANIFEST_PERSISTENCE_BUDGET_BYTES } from "../src/phases.mjs";
 
 function address(index) {
   return `0x${index.toString(16).padStart(40, "0")}`;
@@ -110,6 +111,7 @@ test("reduces the observed 655-candidate shape to a 46-claim review surface", ()
   assert.equal(surface.summary.excludedByReason.chain_unknown, 609);
   assert.deepEqual(surface.summary.dispositionCounts, { confirmed: 29, probable: 7, contextual: 1, unresolved: 8, rejected: 1 });
   assert.ok(Buffer.byteLength(JSON.stringify(surface)) < 100_000);
+  assert.ok(assertManifestPersistenceBudget({ contracts: [], contract_surface: surface }, "# Report") < MANIFEST_PERSISTENCE_BUDGET_BYTES);
 });
 
 test("rejects unbounded input before constructing a surface", () => {

@@ -4,6 +4,9 @@ export const COMPATIBILITY_TOOL_CATALOG = "qwatch.tool-catalog.current-investiga
 export const TOOL_GATEWAY_WORLD_ID = "qwatch.world.tool-gateway@1";
 const LEGACY_WORLD_ID = "qwatch.world.legacy-wrapped@1";
 const CREATED_AT = "2026-08-12T00:00:00.000Z";
+const M5_INVESTIGATOR_TOOL_DEFINITIONS = INVESTIGATOR_TOOL_DEFINITIONS.filter((definition) => definition.name !== "contract_surface_discover");
+const M5_INTERNAL_TOOL_DEFINITIONS = INTERNAL_TOOL_DEFINITIONS.filter((definition) => definition.name !== "contract_surface_discover");
+const M5_COMPATIBILITY_TOOL_DEFINITIONS = COMPATIBILITY_TOOL_DEFINITIONS.filter((definition) => definition.name !== "contract_surface_discover");
 
 async function optional(read) {
   try {
@@ -19,15 +22,15 @@ function catalogManifest() {
     schemaVersion: "qwatch-tool-catalog-v1",
     id: "qwatch.tool-catalog.current-investigator",
     version: "1",
-    publicTools: INVESTIGATOR_TOOL_DEFINITIONS.map((definition) => ({ ...definition, binding: TOOL_BINDINGS[definition.name] })),
-    internalTools: INTERNAL_TOOL_DEFINITIONS.map((definition) => ({ ...definition, binding: TOOL_BINDINGS[definition.name] })),
+    publicTools: M5_INVESTIGATOR_TOOL_DEFINITIONS.map((definition) => ({ ...definition, binding: TOOL_BINDINGS[definition.name] })),
+    internalTools: M5_INTERNAL_TOOL_DEFINITIONS.map((definition) => ({ ...definition, binding: TOOL_BINDINGS[definition.name] })),
     compatibilityAdapter: "qwatch.compat.legacy-capability-adapter@1",
   };
 }
 
 export async function bootstrapToolCatalog(store) {
   const capabilityBindings = {};
-  for (const definition of COMPATIBILITY_TOOL_DEFINITIONS) {
+  for (const definition of M5_COMPATIBILITY_TOOL_DEFINITIONS) {
     const binding = TOOL_BINDINGS[definition.name];
     const schema = await store.putObject({
       bytes: `${JSON.stringify({ schemaVersion: "json-schema-draft-07", alias: definition.name, inputSchema: definition.inputSchema }, null, 2)}\n`,

@@ -7,6 +7,7 @@ import { bootstrapM9cProductCells } from "./bootstrap-m9c-product-cells.mjs";
 import { bootstrapM10CompatibilityCutover } from "./bootstrap-m10-compatibility-cutover.mjs";
 import { bootstrapM11Candidate } from "./bootstrap-m11-candidate.mjs";
 import { bootstrapM12Seal, M12_WORLD_ID } from "./bootstrap-m12-seal.mjs";
+import { bootstrapM17ContractSurface, M17_WORLD_ID } from "./bootstrap-m17-contract-surface.mjs";
 import { bootstrapRepositoryRunner } from "./bootstrap-repository-runner.mjs";
 import { bootstrapRunEngine } from "./bootstrap-run-engine.mjs";
 import { bootstrapScheduler } from "./bootstrap-scheduler.mjs";
@@ -40,6 +41,7 @@ await bootstrapM9cProductCells(store);
 await bootstrapM10CompatibilityCutover(store);
 await bootstrapM11Candidate(store);
 await bootstrapM12Seal(store);
+await bootstrapM17ContractSurface(store);
 
 const legacyCapabilityAdapter = createLegacyCapabilityAdapter({ baseUrl: process.env.LEGACY_CAPABILITY_URL, token: process.env.LEGACY_CAPABILITY_TOKEN });
 const fabricCapabilityAdapter = createFabricCapabilityAdapter({ baseUrl: process.env.FABRIC_GATEWAY_URL, token: process.env.FABRIC_GATEWAY_TOKEN });
@@ -52,7 +54,7 @@ const toolGateway = new WorldToolGateway({
 const legacyWriteSeal = new LegacyRuntimeSeal();
 if (process.env.LEGACY_RUNTIME_SEALED === "true") {
   const activeWorld = await store.getActiveWorld({ kind: "installation" });
-  if (activeWorld?.worldRevisionId !== M12_WORLD_ID) throw new Error(`Legacy runtime cannot seal before ${M12_WORLD_ID} is active`);
+  if (![M12_WORLD_ID, M17_WORLD_ID].includes(activeWorld?.worldRevisionId)) throw new Error(`Legacy runtime cannot seal before ${M12_WORLD_ID} or its ${M17_WORLD_ID} successor is active`);
   await store.getObjectMetadata(process.env.M12_LEGACY_ARCHIVE_OBJECT_ID);
   legacyWriteSeal.seal({ observationWindowComplete: true, conformanceReportHash: process.env.M12_CONFORMANCE_REPORT_HASH, legacyArchiveObjectId: process.env.M12_LEGACY_ARCHIVE_OBJECT_ID });
 }

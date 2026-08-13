@@ -1,6 +1,6 @@
 # Evidence-scored contract-surface discovery plan
 
-Status: M17A complete — M17B pending
+Status: complete — M17B verified and active
 
 ## Problem
 
@@ -26,13 +26,13 @@ Raw bytecode and bulk rejected candidates remain in immutable phase artifacts. T
 
 ## M17B — Agent-callable discovery capability
 
-- [ ] Publish `contract_surface_discover` in the immutable tool catalog and a successor World revision.
-- [ ] Execute the capability against existing run artifacts with disposition, confidence, and result-count filters.
-- [ ] Include the compact contract surface in assembly output without exceeding the manifest persistence budget.
-- [ ] Teach the investigation policy when to invoke discovery and how to communicate its ownership boundary.
-- [ ] Add gateway, orchestrator, assembly, and agent-policy tests.
-- [ ] Activate the successor World and verify discovery against the completed 655-candidate run.
-- [ ] Run the complete Qwatch baseline, write the M17B implementation report, and commit the milestone.
+- [x] Publish `contract_surface_discover` in the immutable tool catalog and a successor World revision.
+- [x] Execute the capability against existing run artifacts with disposition, confidence, and result-count filters.
+- [x] Include the compact contract surface in assembly output without exceeding the manifest persistence budget.
+- [x] Teach the investigation policy when to invoke discovery and how to communicate its ownership boundary.
+- [x] Add gateway, orchestrator, assembly, and agent-policy tests.
+- [x] Activate the successor World and verify discovery against the completed 655-candidate run.
+- [x] Run the complete Qwatch baseline, write the M17B implementation report, and commit the milestone.
 
 ## Acceptance
 

@@ -1,4 +1,5 @@
 import { asAddress, bytecodeMatches, diffManifests, extractPush4Selectors, postJson, readArtifact, readGraphJobCache, sha256, validateManifest, writeArtifact, writeGraphJobCache } from "./lib.mjs";
+import { buildContractSurface } from "./contract-surface.mjs";
 import { buildSeedGraph, createGraphEnrichmentJobs, mergeGraphEnrichmentPatches } from "./knowledge-graph.mjs";
 
 const IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
@@ -949,6 +950,7 @@ export async function assembly(context, run) {
   const phaseOutputs = { resolution: resolutionValue, matching: matchingValue, facts: factTables, interpretation: annotations };
   const skippedPhases = Object.entries(phaseOutputs).filter(([, value]) => value.skipped).map(([phase]) => phase);
   const completedPhases = ["intake", "extraction", ...Object.keys(phaseOutputs).filter((phase) => !skippedPhases.includes(phase)), "graph", "assembly"];
+  const contractSurface = buildContractSurface({ contracts: factTables.contracts });
   const manifest = {
     manifest_version: "1.3.0",
     run: {
@@ -988,6 +990,7 @@ export async function assembly(context, run) {
         storage_layout_ref: layoutIndex >= 0 ? `artifacts/facts/fact-tables.json#/storageLayouts/${layoutIndex}` : null,
       };
     }),
+    contract_surface: contractSurface,
     privileged_functions: privilegedFunctions.map((fn) => ({ ...fn, interpretation: functionAnnotations.get(fn.id) ?? null })),
     roles: factTables.roles.map((role) => ({ ...role, holders: role.holders ?? [], semantic: roleAnnotations.get(role.id) ?? null })),
     storage_layouts: factTables.storageLayouts,

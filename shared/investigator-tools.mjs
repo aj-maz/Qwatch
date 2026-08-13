@@ -13,6 +13,29 @@ export const INVESTIGATOR_TOOL_DEFINITIONS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: "contract_surface_discover",
+    description:
+      "Find the reviewable smart-contract surface for a DAO run by adjudicating noisy repository address sightings against chain resolution, runtime bytecode, source correspondence, and provenance. Returns confirmed, probable, contextual, unresolved, and rejected claims without treating deployment evidence as proof of DAO ownership.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        runId: { type: "string", description: "Qwatch DAO run identifier" },
+        dispositions: {
+          type: "array",
+          items: { type: "string", enum: ["confirmed", "probable", "contextual", "unresolved", "rejected"] },
+          maxItems: 5,
+          description: "Optional dispositions to return; all are included by default",
+        },
+        chainIds: { type: "array", items: { type: "integer" }, maxItems: 20 },
+        minimumConfidence: { type: "integer", minimum: 0, maximum: 100, default: 0, description: "Minimum confidence as an integer percentage" },
+        maxResults: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      required: ["runId"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: "rpc_provider_status",
     description:
       "List and optionally probe eligible read-only RPC providers for the run's chains. Returns sanitized provenance, selection, reported chain IDs, and current block numbers without exposing endpoint credentials.",
@@ -358,6 +381,7 @@ export const FABRIC_TOOL_DEFINITIONS = [
 
 export const TOOL_BINDINGS = {
   run_get_context: { capabilityId: "qwatch.run.context-read", version: "1", operation: "read" },
+  contract_surface_discover: { capabilityId: "qwatch.contract.surface-discover", version: "1", operation: "discover" },
   rpc_provider_status: { capabilityId: "qwatch.rpc.provider-registry", version: "1", operation: "status" },
   rpc_provider_register: { capabilityId: "qwatch.rpc.private-register", version: "1", operation: "register" },
   rpc_provider_register_public: { capabilityId: "qwatch.rpc.public-register", version: "1", operation: "register" },
