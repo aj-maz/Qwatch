@@ -13,6 +13,7 @@ COPY shared /shared
 COPY scripts/deploy-fabric-runner.mjs /scripts/deploy-fabric-runner.mjs
 COPY repo-runner/Dockerfile /repo-runner/Dockerfile
 COPY repo-runner/package.json /repo-runner/package.json
+COPY repo-runner/src/command.mjs /repo-runner/src/command.mjs
 COPY repo-runner/src/server.mjs /repo-runner/src/server.mjs
 
 RUN mkdir -p /core-objects && chown node:node /core-objects

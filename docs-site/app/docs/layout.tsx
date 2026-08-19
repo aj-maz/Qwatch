@@ -5,7 +5,7 @@ import { source } from "@/lib/source";
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <DocsLayout {...baseOptions()} tree={source.getPageTree()} sidebar={{ defaultOpenLevel: 1 }}>
+    <DocsLayout {...baseOptions()} tree={source.getPageTree()}>
       {children}
     </DocsLayout>
   );

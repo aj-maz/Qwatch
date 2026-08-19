@@ -11,8 +11,8 @@ export function ArchitectureDiagram({ chart, caption }: Props) {
       bg: "var(--color-fd-card)",
       fg: "var(--color-fd-foreground)",
       line: "var(--color-fd-muted-foreground)",
-      accent: "#49c78e",
-      muted: "var(--color-fd-muted)",
+      accent: "var(--color-fd-primary)",
+      muted: "var(--color-fd-foreground)",
       interactive: false,
       transparent: true,
     }).replace(/<script[\s\S]*?<\/script>/gi, "");

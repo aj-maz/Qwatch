@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,5 +22,13 @@ assert.equal(services["fabric-runner-init"].depends_on?.["world-router"]?.condit
 assert.deepEqual(services["fabric-runner-init"].command, ["/scripts/deploy-fabric-runner.mjs"], "Fabric runner deployment must use the deploy script");
 assert.equal(services["fabric-runner-init"].restart, "no", "Fabric runner deployment must be a one-shot service");
 assert.equal(services.app.depends_on?.["fabric-runner-init"]?.condition, "service_completed_successfully", "The app must not accept work before the Fabric runner is deployed");
+
+const coreDockerfile = readFileSync(path.join(root, "core-plane/Dockerfile"), "utf8");
+for (const asset of ["Dockerfile", "package.json", "src/command.mjs", "src/server.mjs"]) {
+  assert(
+    coreDockerfile.includes(`COPY repo-runner/${asset} /repo-runner/${asset}`),
+    `Fabric runner deployment image must include repo-runner/${asset}`,
+  );
+}
 
 process.stdout.write("Clean bootstrap Compose contract passed\n");
